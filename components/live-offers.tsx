@@ -140,10 +140,10 @@ export async function OfferBadge() {
     <Link href="/offers" aria-label={`Offer: ${describeShort(toFacts(bogof))}`} className="absolute bottom-4 right-4 z-10 block h-28 w-28 drop-shadow-[0_8px_18px_rgba(0,0,0,0.5)] md:bottom-8 md:h-36 md:w-36 lg:right-[clamp(1rem,4vw,6rem)]">
       <svg viewBox="0 0 200 200" aria-hidden="true" className="h-full w-full">
         <defs><path id="badge-ring" d="M100,100 m-72,0 a72,72 0 1,1 144,0 a72,72 0 1,1 -144,0" /></defs>
-        <circle cx="100" cy="100" r="98" className="fill-brand" />
-        <text className="fill-ink" fontSize="15.5" fontWeight="800" letterSpacing="1.4"><textPath href="#badge-ring">{ring}</textPath></text>
-        <text x="100" y="96" textAnchor="middle" fontSize="34" className="fill-ink font-display">BUY 1</text>
-        <text x="100" y="128" textAnchor="middle" fontSize="34" className="fill-ink font-display">GET 1 FREE</text>
+        <circle cx="100" cy="100" r="98" className="fill-ink" />
+        <text className="fill-amber" fontSize="15.5" fontWeight="800" letterSpacing="1.4"><textPath href="#badge-ring" textLength="446" lengthAdjust="spacing">{ring}</textPath></text>
+        <text x="100" y="96" textAnchor="middle" fontSize="28" className="fill-white font-display">BUY 1</text>
+        <text x="100" y="126" textAnchor="middle" fontSize="28" className="fill-amber font-display">GET 1 FREE</text>
       </svg>
     </Link>
   );

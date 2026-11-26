@@ -316,7 +316,7 @@ function HomeImagesSection() {
   return (
     <Section id="homeimg-h" title="Home page images" hint="The big hero photo, the wide banner above the popular items, and one round photo per menu category. Until you upload one, the page shows its built-in picture, so nothing is ever broken or empty. JPEG, PNG or WebP, at least 1200 x 900 pixels.">
       <div className="space-y-5">
-        <HomeImageSlot label="Hero picture (square, shown on the right of the headline; a dark background with the food centred or just right of centre works best)" slot={{ slot: "hero" }} image={data.images.hero?.key ?? null} cloud={data.photoCloud} shape="square" onChanged={load} />
+        <HomeImageSlot label="Hero picture (wide, shown behind the headline: plain orange or dark on the LEFT where the words go, the food on the RIGHT, and no text in the picture)" slot={{ slot: "hero" }} image={data.images.hero?.key ?? null} cloud={data.photoCloud} shape="wide" onChanged={load} />
         <HomeImageSlot label="Wide banner (above the popular items)" slot={{ slot: "banner" }} image={data.images.banner} cloud={data.photoCloud} shape="wide" onChanged={load} />
         <div>
           <h3 className="font-bold">Category photos (the round tiles)</h3>

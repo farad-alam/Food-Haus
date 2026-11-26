@@ -21,7 +21,7 @@ import { getLiveZones } from "@/lib/zones-public";
 import { DIETARY_TAGS } from "@/lib/menu-constants";
 import { fullAddress, mapsLinkFor, phoneDisplay, telHref } from "@/lib/contact-format";
 import { getPhotoCloudName } from "@/lib/photos";
-import { photoSrcSet, photoUrl, squareSrcSet, squareUrl } from "@/lib/photos/keys";
+import { bannerSrcSet, bannerUrl, photoSrcSet, photoUrl } from "@/lib/photos/keys";
 import { shop } from "@/lib/shop";
 
 export const metadata: Metadata = pageMetadata({
@@ -49,15 +49,15 @@ export default async function Home() {
   // one. It is the page's largest element, so it is preloaded; AVIF-only preload is safe (a browser that cannot
   // use AVIF ignores a preload whose type it does not support and falls back to the <picture> sources).
   const heroBg = photoCloud && home.hero ? home.hero : null;
-  const HERO_SIZES = "(min-width: 768px) 600px, 100vw";
-  if (heroBg) preload(squareUrl(photoCloud, heroBg.key, 800), { as: "image", imageSrcSet: squareSrcSet(photoCloud, heroBg.key), imageSizes: HERO_SIZES, fetchPriority: "high" });
-  else preload(`${HOME_DEFAULTS.hero.base}-1024.avif`, { as: "image", type: "image/avif", imageSrcSet: HOME_DEFAULTS.hero.widths.map((w) => `${HOME_DEFAULTS.hero.base}-${w}.avif ${w}w`).join(", "), imageSizes: HERO_SIZES, fetchPriority: "high" });
+  const HERO_SIZES = "(min-width: 1024px) 900px, (min-width: 768px) 600px, 100vw";
+  if (heroBg) preload(bannerUrl(photoCloud, heroBg.key, 800), { as: "image", imageSrcSet: bannerSrcSet(photoCloud, heroBg.key), imageSizes: HERO_SIZES, fetchPriority: "high" });
+  else preload(`${HOME_DEFAULTS.hero.base}-1200.avif`, { as: "image", type: "image/avif", imageSrcSet: HOME_DEFAULTS.hero.widths.map((w) => `${HOME_DEFAULTS.hero.base}-${w}.avif ${w}w`).join(", "), imageSizes: HERO_SIZES, fetchPriority: "high" });
 
   /** The hero picture at one of its two placements (right-hand layer / phone strip). Decorative: the headline says everything. */
   const heroImg = (className: string) =>
     heroBg ? (
       // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
-      <img src={squareUrl(photoCloud, heroBg.key, 800)} srcSet={squareSrcSet(photoCloud, heroBg.key)} sizes={HERO_SIZES} alt="" width={1024} height={1024} loading="eager" fetchPriority="high" decoding="async" className={className} />
+      <img src={bannerUrl(photoCloud, heroBg.key, 800)} srcSet={bannerSrcSet(photoCloud, heroBg.key)} sizes={HERO_SIZES} alt="" width={1600} height={900} loading="eager" fetchPriority="high" decoding="async" className={className} />
     ) : (
       <FoodPicture image={HOME_DEFAULTS.hero} sizes={HERO_SIZES} loading="eager" fetchPriority="high" imgClassName={className} />
     );
@@ -91,34 +91,32 @@ export default async function Home() {
 
       {/* ---- HERO (dark edge to edge: CSS glow, the burger anchored right at full hero height, text left) --- */}
       <section className="hero-bg relative overflow-hidden bg-ink">
-        {/* Tablet and up: the square picture sits at the right at the hero's full height (so a ~600 px hero shows
-            it at ~1.7x pixel density), its left edge masked away so there is no visible box. */}
-        <div aria-hidden="true" className="hero-mask-top absolute bottom-0 right-4 hidden h-[440px] w-[440px] md:block lg:inset-y-0 lg:h-full lg:w-auto lg:aspect-square lg:right-[clamp(1rem,6vw,8rem)]">
-          {heroImg("hero-mask h-full w-full object-cover")}
+        {/* Tablet and up: the picture (a burger on plain orange, no text) sits at the right at the hero's full height,
+            its left edge faded into the matching orange-brown behind it, so there is no visible box. */}
+        <div aria-hidden="true" className="hero-mask-top absolute bottom-0 right-0 hidden h-[400px] md:block lg:inset-y-0 lg:h-full">
+          {heroImg(`hero-mask h-full w-auto ${heroBg ? "aspect-video" : "aspect-[3/2]"} max-w-none object-cover`)}
         </div>
-        {/* Wash under the text: solid ink on the left so the words keep AA contrast over the glow or the burger. */}
-        <div aria-hidden="true" className="absolute inset-0 hidden bg-gradient-to-r from-ink from-30% via-ink/70 via-50% to-transparent md:block" />
         <div className="relative mx-auto max-w-6xl px-4 pb-6 pt-8 sm:pt-12 md:flex md:min-h-[520px] md:items-center md:pb-14 lg:min-h-[600px]">
-          <div className="md:max-w-sm lg:max-w-xl">
-            <p className="inline-block rounded-full bg-amber px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-ink">100% Halal · Luton</p>
-            <h1 className="mt-4 font-display text-5xl uppercase leading-[0.98] sm:text-7xl">
-              Smash burgers, wings &amp; <span className="text-brand">loaded fries</span> in Luton
+          <div className="md:max-w-xs lg:max-w-xl">
+            <p className="inline-block rounded-full bg-ink px-3 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-amber">100% Halal · Luton</p>
+            <h1 className="mt-4 font-display text-5xl leading-[1.02] text-white sm:text-6xl lg:text-7xl">
+              Smash burgers, wings &amp; <span className="text-amber">loaded fries</span> in Luton
             </h1>
-            <p className="mt-4 max-w-md text-lg text-text/85">Freshly cooked and delivered, or ready to collect from {contact.street}. Order direct from the shop.</p>
+            <p className="mt-4 max-w-md text-lg text-white/90">Freshly cooked and delivered, or ready to collect from {contact.street}. Order direct from the shop.</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/menu" className="btn btn-primary">Order now</Link>
-              <a href="#categories" className="btn btn-ghost">View menu</a>
+              <Link href="/menu" className="btn border-ink bg-ink text-white hover:bg-black">Order now</Link>
+              <a href="#categories" className="btn border-white text-white hover:bg-white/10">View menu</a>
             </div>
-            <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4 text-sm text-muted">
-              <li className="flex items-center gap-2"><MiniIcon kind="scooter" className="h-5 w-5 text-brand" /> Delivery &amp; collection</li>
-              <li className="flex items-center gap-2"><MiniIcon kind="pay" className="h-5 w-5 text-brand" /> Card or cash</li>
-              <li className="flex items-center gap-2"><MiniIcon kind="menu" className="h-5 w-5 text-brand" /> No account needed</li>
+            <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/30 pt-4 text-sm text-white/90">
+              <li className="flex items-center gap-2"><MiniIcon kind="scooter" className="h-5 w-5 text-amber" /> Delivery &amp; collection</li>
+              <li className="flex items-center gap-2"><MiniIcon kind="pay" className="h-5 w-5 text-amber" /> Card or cash</li>
+              <li className="flex items-center gap-2"><MiniIcon kind="menu" className="h-5 w-5 text-amber" /> No account needed</li>
             </ul>
           </div>
         </div>
         {/* On phones the text comes first, then the picture below it, fading in from the top; no box edge. */}
         <div aria-hidden="true" className="relative -mt-2 md:hidden">
-          {heroImg("hero-mask-phone aspect-[5/4] w-full object-cover object-[right_55%]")}
+          {heroImg("hero-mask-phone aspect-square w-full object-cover object-right")}
         </div>
         <Suspense fallback={null}>
           <OfferBadge />

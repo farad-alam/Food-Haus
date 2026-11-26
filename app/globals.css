@@ -125,18 +125,19 @@ body {
 /* Home hero (R5.1): near black with a soft warm glow behind where the burger sits (right of centre), and the
    square picture's left edge (desktop) or top edge (phone) masked away so it melts into the page: no box. */
 .hero-bg {
-  background-color: var(--ink);
-  background-image: radial-gradient(ellipse 45% 70% at 76% 55%, rgb(244 123 32 / 0.26), transparent 70%);
+  /* The burger picture's own left-edge colours (rust orange fading to near black at the bottom), so its faded edge melts into this. */
+  background-color: #230c01;
+  background-image: linear-gradient(to bottom, #8e3604 0%, #8b3804 15%, #893806 30%, #863707 45%, #863707 60%, #763005 75%, #381300 90%, #230c01 100%);
 }
 .hero-mask {
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 38%, #000 96%, transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0%, #000 38%, #000 96%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 30%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 30%);
 }
 .hero-mask-phone {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 22%);
 }
 .hero-mask-top {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 14%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 30%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 30%);
 }
