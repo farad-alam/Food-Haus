@@ -93,3 +93,58 @@ export async function OfferBand() {
     </div>
   );
 }
+
+/**
+ * The home page's offer cards (R9.8), in the dark home design: up to three live offers as cards, a link when there
+ * are more, and a plain line when nothing is running. On phones they scroll sideways so the height is constant;
+ * the caller reserves it, so streaming in shifts nothing.
+ */
+export async function HomeOfferCards() {
+  const offers = await current();
+  if (offers.length === 0) {
+    return <p className="rounded-2xl border border-line bg-surface p-5 text-muted">No offers on right now. Order direct from the shop: delivery or collection, card or cash.</p>;
+  }
+  return (
+    <>
+      <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0">
+        {offers.slice(0, 3).map((o) => {
+          const facts = toFacts(o);
+          const conditions = describeConditions(facts);
+          return (
+            <article key={o.id} className="flex w-[86%] shrink-0 snap-start flex-col gap-2 rounded-2xl border border-brand/30 bg-gradient-to-br from-[#2a1604] to-surface p-5 sm:w-auto">
+              <span className="self-start rounded-md bg-amber px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-widest text-ink">{o.categoryName ?? (o.code ? "Code" : "Offer")}</span>
+              <h3 className="font-display text-3xl uppercase leading-none">{o.name}</h3>
+              <p className="text-text/85">{describeDeal(facts)}</p>
+              <p className="mt-auto border-t border-dashed border-brand/30 pt-2 text-sm text-muted">
+                {[...conditions, ...(o.code ? [`Use code ${o.code} at checkout`] : [])].join(" · ") || "Applied automatically at checkout."}
+              </p>
+            </article>
+          );
+        })}
+      </div>
+      {offers.length > 3 && <p className="mt-3"><Link href="/offers" className="font-bold text-amber underline underline-offset-4">+{offers.length - 3} more offers</Link></p>}
+    </>
+  );
+}
+
+/**
+ * The round "buy 1 get 1 free" badge on the hero: only while a live buy-one-get-one offer is running, and it
+ * names that offer's category. Static (a badge that spins forever is motion nobody asked for). It is positioned
+ * absolutely, so it streaming in moves nothing.
+ */
+export async function OfferBadge() {
+  const bogof = (await current()).find((o) => o.type === "bogof");
+  if (!bogof) return null;
+  const ring = `${(bogof.categoryName ?? "").toUpperCase()} OFFER • ${bogof.channel === "collection" ? "COLLECTION ONLY" : bogof.channel === "delivery" ? "DELIVERY ONLY" : "ORDER NOW"} • `;
+  return (
+    <Link href="/offers" aria-label={`Offer: ${describeShort(toFacts(bogof))}`} className="absolute bottom-4 right-4 z-10 block h-28 w-28 drop-shadow-[0_8px_18px_rgba(0,0,0,0.5)] md:bottom-8 md:h-36 md:w-36 lg:right-[clamp(1rem,4vw,6rem)]">
+      <svg viewBox="0 0 200 200" aria-hidden="true" className="h-full w-full">
+        <defs><path id="badge-ring" d="M100,100 m-72,0 a72,72 0 1,1 144,0 a72,72 0 1,1 -144,0" /></defs>
+        <circle cx="100" cy="100" r="98" className="fill-brand" />
+        <text className="fill-ink" fontSize="15.5" fontWeight="800" letterSpacing="1.4"><textPath href="#badge-ring">{ring}</textPath></text>
+        <text x="100" y="96" textAnchor="middle" fontSize="34" className="fill-ink font-display">BUY 1</text>
+        <text x="100" y="128" textAnchor="middle" fontSize="34" className="fill-ink font-display">GET 1 FREE</text>
+      </svg>
+    </Link>
+  );
+}

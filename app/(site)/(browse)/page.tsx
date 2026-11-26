@@ -7,16 +7,18 @@ import { Suspense } from "react";
 import { AddToBasket } from "@/components/basket";
 import { CategoryArt, MiniIcon } from "@/components/food-art";
 import { FoodPicture, HOME_DEFAULTS } from "@/components/home-photos";
-import { OfferBand } from "@/components/live-offers";
+import { HomeOfferCards, OfferBadge } from "@/components/live-offers";
+import { PostcodeCheck } from "@/components/postcode-check";
 import { HeroStatus } from "@/components/shop-status";
 import { ReviewsBlock } from "@/components/reviews";
-import { Torn } from "@/components/torn";
 import { getHomeImages } from "@/lib/home-images";
 import { getMenu } from "@/lib/menu";
 import { getSchedule } from "@/lib/schedule-public";
 import { weekTimetable } from "@/lib/shop-status";
 import { formatPence } from "@/lib/money";
 import { getContact } from "@/lib/contact-public";
+import { getLiveZones } from "@/lib/zones-public";
+import { DIETARY_TAGS } from "@/lib/menu-constants";
 import { fullAddress, mapsLinkFor, phoneDisplay, telHref } from "@/lib/contact-format";
 import { getPhotoCloudName } from "@/lib/photos";
 import { bannerSrcSet, bannerUrl, photoSrcSet, photoUrl, squareSrcSet, squareUrl } from "@/lib/photos/keys";
@@ -29,8 +31,8 @@ export const metadata: Metadata = pageMetadata({
   path: "/",
 });
 
-// The home page is bands of alternating colour (ink, cream, orange, crimson) with torn edges between them
-// (R5.1). Every image slot shows, in this order: the photo uploaded in Settings (Home page images), else the
+// The home page is one dark design (black ground, flame orange and amber) in sections: hero, at-a-glance strip,
+// categories, offers, popular, how it works, reviews, about, find us (R5.1). Every image slot shows, in this order: the photo uploaded in Settings (Home page images), else the
 // built-in photo the owner supplied (components/home-photos.tsx), else our own drawn art. The built-in photos
 // are decoration for this page only and are never attached to a menu item (item photos are the shop's real
 // food). All decoration is static: no JavaScript, no autoplay, no carousels, nothing moves on its own (R10).
@@ -41,6 +43,7 @@ export default async function Home() {
   const timetable = weekTimetable(hours);
   const photoCloud = getPhotoCloudName();
   const home = await getHomeImages();
+  const zones = await getLiveZones();
 
   // Hero picture (R5.1, R10.5): the image uploaded in Settings (Home page images, hero), else the built-in
   // one. It is the page's largest element, so it is preloaded; AVIF-only preload is safe (a browser that cannot
@@ -60,6 +63,18 @@ export default async function Home() {
     );
 
   const slugOf = new Map(menu.categories.map((c) => [c.name, c.slug]));
+  const tagLabel = new Map<string, string>(DIETARY_TAGS.map((t) => [t.key, t.label]));
+  const zoneFacts = zones.map((z) => ({ district: z.district, fee: formatPence(z.fee), minOrder: formatPence(z.minOrder), minutes: z.estimatedMinutes }));
+  // Real figures from the active delivery zones; nothing is shown that the owner has not entered.
+  const minutes = zones.map((z) => z.estimatedMinutes);
+  const minOrders = zones.map((z) => z.minOrder);
+  const range = (a: number[], f: (n: number) => string) => (a.length === 0 ? null : Math.min(...a) === Math.max(...a) ? f(a[0]) : `${f(Math.min(...a))} – ${f(Math.max(...a))}`);
+  const deliveryTime = range(minutes, (n) => `${n} min`);
+  const minOrder = range(minOrders, formatPence);
+
+  const tile = "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-surface-2 px-3.5 py-3";
+  const tileLabel = "block text-[11px] uppercase tracking-widest text-muted";
+  const h2 = "font-display text-4xl uppercase leading-none sm:text-5xl";
 
   return (
     <main className="bg-ink">
@@ -74,24 +89,17 @@ export default async function Home() {
         </div>
         {/* Wash under the text: solid ink on the left so the words keep AA contrast over the glow or the burger. */}
         <div aria-hidden="true" className="absolute inset-0 hidden bg-gradient-to-r from-ink from-30% via-ink/70 via-50% to-transparent md:block" />
-        <div className="relative mx-auto max-w-5xl px-4 pb-6 pt-8 sm:pt-14 md:flex md:min-h-[520px] md:items-center md:pb-14 lg:min-h-[600px]">
+        <div className="relative mx-auto max-w-6xl px-4 pb-6 pt-8 sm:pt-12 md:flex md:min-h-[520px] md:items-center md:pb-14 lg:min-h-[600px]">
           <div className="md:max-w-sm lg:max-w-xl">
-            <p className="mb-2 inline-block rounded-full border border-ok px-3 py-1 text-xs font-bold uppercase tracking-wide text-ok">100% Halal</p>
-            {/* R5.1: open or closed with the next opening time; fixed-height row so it streaming in shifts nothing (R10.8) */}
-            <div className="mb-3 min-h-[1.5rem]">
-              <Suspense fallback={null}>
-                <HeroStatus />
-              </Suspense>
-            </div>
-            <h1 className="font-display text-6xl leading-[0.95] sm:text-8xl">
-              Halal <span className="text-brand">burgers</span> in Luton
+            <p className="inline-block rounded-full bg-amber px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-ink">100% Halal · Luton</p>
+            <h1 className="mt-4 font-display text-5xl uppercase leading-[0.98] sm:text-7xl">
+              Smash burgers, wings &amp; <span className="text-brand">loaded fries</span> in Luton
             </h1>
-            <p className="mt-3 max-w-xl text-lg text-muted">Smash burgers, wings, tenders and loaded fries — order direct from the shop.</p>
+            <p className="mt-4 max-w-md text-lg text-text/85">Freshly cooked and delivered, or ready to collect from {contact.street}. Order direct from the shop.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link href="/menu" className="btn btn-primary">Order now</Link>
-              <a href="#categories" className="btn btn-ghost">See the menu</a>
+              <a href="#categories" className="btn btn-ghost">View menu</a>
             </div>
-            {/* Delivery and collection strip */}
             <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4 text-sm text-muted">
               <li className="flex items-center gap-2"><MiniIcon kind="scooter" className="h-5 w-5 text-brand" /> Delivery &amp; collection</li>
               <li className="flex items-center gap-2"><MiniIcon kind="pay" className="h-5 w-5 text-brand" /> Card or cash</li>
@@ -99,36 +107,75 @@ export default async function Home() {
             </ul>
           </div>
         </div>
-        {/* On phones the text comes first on plain ink, then the picture below it, fading in from the ink above
-            so there is no box edge; the burger (right of centre) stays in view. */}
+        {/* On phones the text comes first, then the picture below it, fading in from the top; no box edge. */}
         <div aria-hidden="true" className="relative -mt-2 md:hidden">
           {heroImg("hero-mask-phone aspect-[5/4] w-full object-cover object-[right_55%]")}
         </div>
+        <Suspense fallback={null}>
+          <OfferBadge />
+        </Suspense>
       </section>
 
-      {/* ---- CATEGORY TILES (warm cream) ----------------------------------------------------- */}
-      <Torn from="bg-ink" to="text-cream" />
-      <section id="categories" aria-labelledby="categories-h" className="bg-cream text-ink">
-        <div className="mx-auto max-w-5xl px-4 py-10">
-          <h2 id="categories-h" className="font-display text-4xl sm:text-5xl">What are you craving?</h2>
-          <ul className="mt-6 grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-6">
+      {/* ---- AT A GLANCE (real status, zones and contact) ------------------------------------------------ */}
+      <section aria-label="At a glance" className="border-y border-line bg-surface">
+        <ul className="mx-auto flex max-w-6xl snap-x gap-3 overflow-x-auto px-4 py-4 md:grid md:grid-cols-5 md:overflow-visible">
+          <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
+            <MiniIcon kind="menu" className="h-6 w-6 shrink-0 text-amber" />
+            <div className="min-w-0">
+              <small className={tileLabel}>Today</small>
+              {/* R5.1: open or closed with the next opening time; the row has a fixed height so streaming in shifts nothing (R10.8) */}
+              <div className="min-h-[2.5rem] text-sm font-bold leading-tight">
+                <Suspense fallback={null}>
+                  <HeroStatus />
+                </Suspense>
+              </div>
+            </div>
+          </li>
+          <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
+            <MiniIcon kind="scooter" className="h-6 w-6 shrink-0 text-amber" />
+            <div><small className={tileLabel}>Ways to order</small><b className="block text-sm leading-tight">Delivery or collection</b></div>
+          </li>
+          <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
+            <MiniIcon kind="pay" className="h-6 w-6 shrink-0 text-amber" />
+            <div><small className={tileLabel}>{minOrder ? "Minimum delivery order" : "Pay your way"}</small><b className="block text-sm leading-tight">{minOrder ?? "Card or cash"}</b></div>
+          </li>
+          {deliveryTime && (
+            <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
+              <MiniIcon kind="scooter" className="h-6 w-6 shrink-0 text-amber" />
+              <div><small className={tileLabel}>Delivery time</small><b className="block text-sm leading-tight">{deliveryTime}</b></div>
+            </li>
+          )}
+          <li className="w-[78%] shrink-0 snap-start md:w-auto">
+            <a href={telHref(contact.phone)} className={`${tile} h-full hover:border-brand`} data-event="click_call">
+              <MiniIcon kind="menu" className="h-6 w-6 shrink-0 text-amber" />
+              <div><small className={tileLabel}>Tap to call</small><b className="block text-sm leading-tight">{phoneDisplay(contact.phone)}</b></div>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      {/* ---- CATEGORIES ---------------------------------------------------------------------------------- */}
+      <section id="categories" aria-labelledby="categories-h">
+        <div className="mx-auto max-w-6xl px-4 py-12">
+          <h2 id="categories-h" className={h2}>Choose your <span className="text-brand">favourite</span></h2>
+          <ul className="mt-6 flex gap-5 overflow-x-auto pb-3 sm:grid sm:grid-cols-4 sm:overflow-visible lg:grid-cols-7">
             {menu.categories.map((cat) => {
               const img = photoCloud ? home.categories[cat.slug] : undefined;
               const fallback = HOME_DEFAULTS.categories[cat.slug];
               return (
-                <li key={cat.slug} className="text-center">
+                <li key={cat.slug} className="w-28 shrink-0 text-center sm:w-auto">
                   <Link href={`/menu#${cat.slug}`} className="group block no-underline">
-                    <span className="mx-auto block h-20 w-20 overflow-hidden rounded-full border-4 border-cream-2 bg-ink shadow-md transition group-hover:border-brand motion-safe:group-hover:-translate-y-1 sm:h-24 sm:w-24">
+                    <span className="mx-auto block h-24 w-24 overflow-hidden rounded-full border-[3px] border-line bg-ink transition group-hover:border-brand motion-safe:group-hover:-translate-y-1 sm:h-28 sm:w-28">
                       {img ? (
                         // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
                         <img src={photoUrl(photoCloud, img, 400)} alt="" width={200} height={150} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       ) : fallback ? (
-                        <FoodPicture image={fallback} sizes="96px" imgClassName="h-full w-full object-cover" />
+                        <FoodPicture image={fallback} sizes="112px" imgClassName="h-full w-full object-cover" />
                       ) : (
-                        <CategoryArt slug={cat.slug} className="h-full w-full bg-cream-2 p-2" />
+                        <CategoryArt slug={cat.slug} className="h-full w-full bg-surface-2 p-2" />
                       )}
                     </span>
-                    <span className="mt-2 block text-sm font-bold text-ink">{cat.name}</span>
+                    <span className="mt-2 block text-[13px] font-bold uppercase tracking-wider text-text">{cat.name}</span>
                   </Link>
                 </li>
               );
@@ -137,23 +184,21 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ---- OFFERS BAND (orange) ------------------------------------------------------------ */}
-      <Torn from="bg-cream" to="text-brand" rip={1} />
-      <section aria-labelledby="offers-h" className="bg-brand text-ink">
-        <div className="mx-auto max-w-5xl px-4 py-6">
-          <h2 id="offers-h" className="text-xs font-bold uppercase tracking-[0.2em]">Offers</h2>
-          <div className="mt-1 min-h-10">
+      {/* ---- OFFERS (live) --------------------------------------------------------------------------------- */}
+      <section aria-labelledby="offers-h">
+        <div className="mx-auto max-w-6xl px-4 pb-12">
+          <h2 id="offers-h" className={h2}>Hot <span className="text-brand">offers</span></h2>
+          <div className="mt-6 min-h-[11rem]">
             <Suspense fallback={null}>
-              <OfferBand />
+              <HomeOfferCards />
             </Suspense>
           </div>
         </div>
       </section>
 
-      {/* ---- POPULAR (ink) --------------------------------------------------------------------- */}
-      <Torn from="bg-brand" to="text-ink" flip />
-      <section aria-labelledby="popular" className="bg-ink">
-        {/* The wide feast banner (decoration): the admin-uploaded one, else the built-in one. Its black background melts into the band. */}
+      {/* ---- POPULAR ---------------------------------------------------------------------------------------- */}
+      <section aria-labelledby="popular">
+        {/* The wide feast banner (decoration): the admin-uploaded one, else the built-in one. Its black background melts into the page. */}
         <div aria-hidden="true" className="mx-auto max-w-[1100px]">
           {photoCloud && home.banner ? (
             // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
@@ -162,27 +207,35 @@ export default async function Home() {
             <FoodPicture image={HOME_DEFAULTS.banner} sizes="(min-width: 1100px) 1100px, 100vw" imgClassName="w-full" />
           )}
         </div>
-        <div className="mx-auto max-w-5xl px-4 pb-10 pt-2">
-          <h2 id="popular" className="font-display text-4xl sm:text-5xl">Popular <span className="text-brand">right now</span></h2>
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mx-auto max-w-6xl px-4 pb-12 pt-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 id="popular" className={h2}>Most <span className="text-brand">popular</span></h2>
+            <Link href="/menu" className="font-bold text-amber hover:underline">View full menu →</Link>
+          </div>
+          <ul className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {menu.popular.map((item) => {
               const slug = slugOf.get(item.category) ?? "";
               return (
-                <li key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface transition motion-safe:hover:-translate-y-0.5 hover:border-brand/60">
+                <li key={item.id} className="flex min-w-0 gap-3.5 rounded-2xl border border-line bg-surface p-3 transition hover:border-brand/50">
                   {photoCloud && item.photo ? (
                     // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
-                    <img src={photoUrl(photoCloud, item.photo.key, 400)} srcSet={photoSrcSet(photoCloud, item.photo.key)} sizes="(min-width: 1024px) 320px, (min-width: 640px) 45vw, 90vw" alt={item.photo.alt} width={400} height={300} loading="lazy" decoding="async" className="aspect-[4/3] w-full bg-surface-2 object-cover" />
+                    <img src={photoUrl(photoCloud, item.photo.key, 400)} srcSet={photoSrcSet(photoCloud, item.photo.key)} sizes="112px" alt={item.photo.alt} width={112} height={112} loading="lazy" decoding="async" className="h-28 w-28 shrink-0 rounded-xl bg-surface-2 object-cover" />
                   ) : (
-                    <div aria-hidden="true" className="flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br from-crimson to-ink">
-                      <CategoryArt slug={slug} className="h-24 w-24 -rotate-6 opacity-90" />
+                    <div aria-hidden="true" className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-crimson to-ink">
+                      <CategoryArt slug={slug} className="h-16 w-16 -rotate-6 opacity-90" />
                     </div>
                   )}
-                  <div className="flex grow flex-col gap-2 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="font-bold">{item.name}</h3>
-                      <span className="whitespace-nowrap rounded-full bg-brand px-2.5 py-0.5 font-bold text-ink">{formatPence(item.price)}</span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="font-bold leading-tight">{item.name}</h3>
+                      <span className="whitespace-nowrap font-extrabold text-amber">{formatPence(item.price)}</span>
                     </div>
-                    <p className="line-clamp-2 text-sm text-muted">{item.description}</p>
+                    <p className="line-clamp-2 text-[13px] leading-snug text-muted">{item.description}</p>
+                    {item.dietaryTags.length > 0 && (
+                      <ul className="flex flex-wrap gap-1.5">
+                        {item.dietaryTags.map((t) => <li key={t} className="rounded-full border border-line px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-text/85">{tagLabel.get(t) ?? t}</li>)}
+                      </ul>
+                    )}
                     <div className="mt-auto flex justify-end">
                       <AddToBasket id={item.id} name={item.name} price={item.price} soldOut={item.soldOut} optionGroup={menu.optionGroups[item.category] ?? null} />
                     </div>
@@ -191,18 +244,18 @@ export default async function Home() {
               );
             })}
           </ul>
-          <p className="mt-6">
-            <Link href="/menu" className="btn btn-ghost">See the full menu</Link>
+          <p className="mt-6 flex flex-wrap items-center justify-center gap-6">
+            <Link href="/menu" className="btn btn-ghost">View full menu</Link>
+            <Link href="/allergens" className="font-bold text-amber hover:underline">Allergen info →</Link>
           </p>
         </div>
       </section>
 
-      {/* ---- HOW ORDERING WORKS (cream) -------------------------------------------------------- */}
-      <Torn from="bg-ink" to="text-cream" rip={1} flip />
-      <section aria-labelledby="how-h" className="bg-cream text-ink">
-        <div className="mx-auto max-w-5xl px-4 py-10">
-          <h2 id="how-h" className="font-display text-4xl sm:text-5xl">How it works</h2>
-          <ol className="mt-6 grid gap-6 sm:grid-cols-3">
+      {/* ---- HOW ORDERING WORKS ----------------------------------------------------------------------------- */}
+      <section aria-labelledby="how-h">
+        <div className="mx-auto max-w-6xl px-4 pb-12">
+          <h2 id="how-h" className={h2}>How it <span className="text-brand">works</span></h2>
+          <ol className="mt-6 grid gap-4 sm:grid-cols-3">
             {(
               [
                 ["menu", "Pick your food", "Browse the menu and add to your basket. No account needed."],
@@ -210,55 +263,74 @@ export default async function Home() {
                 ["pay", "Pay your way", "Card, bank or cash on delivery."],
               ] as const
             ).map(([icon, title, text], n) => (
-              <li key={icon} className="relative rounded-2xl bg-cream-2 p-5 pt-6">
+              <li key={icon} className="relative rounded-2xl border border-line bg-surface p-5 pt-6">
                 <span aria-hidden="true" className="absolute -top-4 left-5 flex h-9 w-9 items-center justify-center rounded-full bg-brand font-display text-xl text-ink shadow">{n + 1}</span>
-                <MiniIcon kind={icon} className="h-8 w-8 text-crimson" />
-                <h3 className="mt-2 font-display text-2xl">{title}</h3>
-                <p className="mt-1 text-ink/70">{text}</p>
+                <MiniIcon kind={icon} className="h-8 w-8 text-amber" />
+                <h3 className="mt-2 font-display text-2xl uppercase">{title}</h3>
+                <p className="mt-1 text-muted">{text}</p>
               </li>
             ))}
           </ol>
         </div>
       </section>
 
-      {/* ---- GOOGLE REVIEWS (ink): renders nothing until configured; loads Google only after first paint */}
-      <Torn from="bg-cream" to="text-ink" />
-      <section className="bg-ink">
-        <div className="mx-auto max-w-5xl px-4 py-8">
+      {/* ---- GOOGLE REVIEWS: renders nothing until configured; loads Google only after first paint --------- */}
+      <section id="reviews">
+        <div className="mx-auto max-w-6xl px-4 pb-12 empty:hidden">
           <ReviewsBlock />
         </div>
       </section>
 
-      {/* ---- FIND US + HOURS (deep red) --------------------------------------------------------- */}
-      <Torn from="bg-ink" to="text-crimson" rip={1} />
-      <section aria-labelledby="find" className="bg-crimson text-cream">
-        <div className="mx-auto grid max-w-5xl gap-8 px-4 py-10 md:grid-cols-2">
-          <div>
-            <h2 id="find" className="font-display text-4xl sm:text-5xl">Find us</h2>
-            <p className="mt-3 text-lg">{shop.name}, {fullAddress(contact)}</p>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <a href={telHref(contact.phone)} className="btn btn-primary" data-event="click_call">Call {phoneDisplay(contact.phone)}</a>
-              <a href={mapsLinkFor(contact)} rel="noopener noreferrer" className="btn border-2 !border-cream/50 text-cream hover:!border-cream" data-event="click_directions">Get directions</a>
-            </div>
+      {/* ---- ABOUT ------------------------------------------------------------------------------------------ */}
+      <section aria-labelledby="about-h">
+        <div className="mx-auto max-w-6xl px-4 pb-12">
+          <div className="rounded-2xl border border-line bg-surface p-6 sm:p-8">
+            <h2 id="about-h" className={h2}>About <span className="text-brand">Food Haus</span></h2>
+            <p className="mt-4 max-w-3xl text-lg text-text/85">Food Haus is a halal burger takeaway on {contact.street} in {contact.locality}. Our burgers use smashed beef patties and crispy fried chicken, and our wings and tenders come in homemade sauces, from sticky Korean to hot honey and peri peri.</p>
+            <p className="mt-3 max-w-3xl text-lg text-text/85">Order for delivery, pop in to collect, or call us on {phoneDisplay(contact.phone)}.</p>
+            <p className="mt-5"><Link href="/about" className="font-bold text-amber hover:underline">More about us →</Link></p>
           </div>
-          {/* Opening hours (R5.1), from the same settings as the status in the hero and the footer. Nothing until the owner enters them. */}
-          {timetable.length > 0 && (
-            <div data-testid="home-hours">
-              <h3 className="font-display text-3xl">Opening hours</h3>
-              <dl className="mt-2 divide-y divide-cream/20 border-y border-cream/20">
-                {timetable.map((r) => (
-                  <div key={r.day} className="flex justify-between gap-4 py-1.5">
-                    <dt className="font-bold">{r.day}</dt>
-                    <dd className={r.times === "Closed" ? "text-cream/60" : ""}>{r.times}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="mt-2 text-sm text-cream/70">Times are UK time. We may close on bank holidays.</p>
-            </div>
-          )}
         </div>
       </section>
-      <Torn from="bg-crimson" to="text-surface" />
+
+      {/* ---- FIND US + HOURS + DELIVERY AREA ---------------------------------------------------------------- */}
+      <section aria-labelledby="find">
+        <div className="mx-auto max-w-6xl px-4 pb-14">
+          <h2 id="find" className={h2}>Find us &amp; <span className="text-brand">delivery area</span></h2>
+          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="min-w-0 rounded-2xl border border-line bg-surface p-5">
+              <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Address</h3>
+              <p className="mt-1 text-lg">{shop.name}, {fullAddress(contact)}</p>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <a href={telHref(contact.phone)} className="btn btn-primary" data-event="click_call">Call {phoneDisplay(contact.phone)}</a>
+                <a href={mapsLinkFor(contact)} rel="noopener noreferrer" className="btn btn-ghost" data-event="click_directions">Get directions</a>
+              </div>
+            </div>
+            {/* Opening hours (R5.1), from the same settings as the status above and the footer. Nothing until the owner enters them. */}
+            {timetable.length > 0 && (
+              <div className="min-w-0 rounded-2xl border border-line bg-surface p-5" data-testid="home-hours">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Opening hours</h3>
+                <dl className="mt-2 divide-y divide-line">
+                  {timetable.map((r) => (
+                    <div key={r.day} className="flex justify-between gap-4 py-1.5">
+                      <dt className="font-bold">{r.day}</dt>
+                      <dd className={r.times === "Closed" ? "text-muted" : ""}>{r.times}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-2 text-sm text-muted">Times are UK time. We may close on bank holidays.</p>
+              </div>
+            )}
+            {zoneFacts.length > 0 && (
+              <div className="min-w-0 rounded-2xl border border-line bg-surface p-5 md:col-span-2">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Areas we deliver to</h3>
+                <p className="mt-1">{zoneFacts.map((z) => z.district).join(", ")}</p>
+                <PostcodeCheck zones={zoneFacts} />
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

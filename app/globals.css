@@ -19,6 +19,7 @@
   --cream-2: #efdcc0;
   --crimson: #7e1f12;
   --crimson-2: #5e170d;
+  --amber: #ffb020;
 }
 
 @theme inline {
@@ -34,6 +35,7 @@
   --color-cream-2: var(--cream-2);
   --color-crimson: var(--crimson);
   --color-crimson-2: var(--crimson-2);
+  --color-amber: var(--amber);
   --font-sans: var(--font-body);
   --font-display: var(--font-display);
 }
