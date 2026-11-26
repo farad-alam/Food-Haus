@@ -81,12 +81,12 @@ export default async function Home() {
     ["I have an allergy. What should I do?", `Please tell us about any allergy or intolerance before you order. Call ${phoneDisplay(contact.phone)} and we will talk you through the menu, and see our allergen information page.`],
   ];
 
-  const tile = "flex min-w-0 items-center gap-3 rounded-xl border border-ink/30 bg-ink px-3.5 py-3 text-text";
+  const tile = "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-surface-2 px-3.5 py-3";
   const tileLabel = "block text-[11px] uppercase tracking-widest text-muted";
-  const h2 = "font-display text-4xl leading-none sm:text-5xl";
+  const h2 = "font-display text-4xl uppercase leading-none sm:text-5xl";
 
   return (
-    <main className="-mb-24 bg-ink">
+    <main className="bg-ink">
       <RestaurantJsonLd menu={menu} hours={hours} contact={contact} />
 
       {/* ---- HERO (dark edge to edge: CSS glow, the burger anchored right at full hero height, text left) --- */}
@@ -100,14 +100,14 @@ export default async function Home() {
         <div aria-hidden="true" className="absolute inset-0 hidden bg-gradient-to-r from-ink from-30% via-ink/70 via-50% to-transparent md:block" />
         <div className="relative mx-auto max-w-6xl px-4 pb-6 pt-8 sm:pt-12 md:flex md:min-h-[520px] md:items-center md:pb-14 lg:min-h-[600px]">
           <div className="md:max-w-sm lg:max-w-xl">
-            <p className="inline-block rounded-full bg-mustard px-3 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-ink">100% Halal · Luton</p>
-            <h1 className="mt-4 font-display text-5xl leading-[1.02] sm:text-7xl">
-              Smash burgers, wings &amp; <span className="text-mustard">loaded fries</span> in Luton
+            <p className="inline-block rounded-full bg-amber px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-ink">100% Halal · Luton</p>
+            <h1 className="mt-4 font-display text-5xl uppercase leading-[0.98] sm:text-7xl">
+              Smash burgers, wings &amp; <span className="text-brand">loaded fries</span> in Luton
             </h1>
             <p className="mt-4 max-w-md text-lg text-text/85">Freshly cooked and delivered, or ready to collect from {contact.street}. Order direct from the shop.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link href="/menu" className="btn btn-primary">Order now</Link>
-              <a href="#categories" className="btn border-mustard text-mustard hover:bg-mustard/10">View menu</a>
+              <a href="#categories" className="btn btn-ghost">View menu</a>
             </div>
             <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4 text-sm text-muted">
               <li className="flex items-center gap-2"><MiniIcon kind="scooter" className="h-5 w-5 text-brand" /> Delivery &amp; collection</li>
@@ -126,10 +126,10 @@ export default async function Home() {
       </section>
 
       {/* ---- AT A GLANCE (real status, zones and contact) ------------------------------------------------ */}
-      <section aria-label="At a glance" className="border-y-4 border-ketchup bg-mustard">
+      <section aria-label="At a glance" className="border-y border-line bg-surface">
         <ul className="mx-auto flex max-w-6xl snap-x gap-3 overflow-x-auto px-4 py-4 md:grid md:grid-cols-5 md:overflow-visible">
           <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
-            <MiniIcon kind="menu" className="h-6 w-6 shrink-0 text-mustard" />
+            <MiniIcon kind="menu" className="h-6 w-6 shrink-0 text-amber" />
             <div className="min-w-0">
               <small className={tileLabel}>Today</small>
               {/* R5.1: open or closed with the next opening time; the row has a fixed height so streaming in shifts nothing (R10.8) */}
@@ -141,22 +141,22 @@ export default async function Home() {
             </div>
           </li>
           <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
-            <MiniIcon kind="scooter" className="h-6 w-6 shrink-0 text-mustard" />
+            <MiniIcon kind="scooter" className="h-6 w-6 shrink-0 text-amber" />
             <div><small className={tileLabel}>Ways to order</small><b className="block text-sm leading-tight">Delivery or collection</b></div>
           </li>
           <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
-            <MiniIcon kind="pay" className="h-6 w-6 shrink-0 text-mustard" />
+            <MiniIcon kind="pay" className="h-6 w-6 shrink-0 text-amber" />
             <div><small className={tileLabel}>{minOrder ? "Minimum delivery order" : "Pay your way"}</small><b className="block text-sm leading-tight">{minOrder ?? "Card or cash"}</b></div>
           </li>
           {deliveryTime && (
             <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
-              <MiniIcon kind="scooter" className="h-6 w-6 shrink-0 text-mustard" />
+              <MiniIcon kind="scooter" className="h-6 w-6 shrink-0 text-amber" />
               <div><small className={tileLabel}>Delivery time</small><b className="block text-sm leading-tight">{deliveryTime}</b></div>
             </li>
           )}
           <li className="w-[78%] shrink-0 snap-start md:w-auto">
             <a href={telHref(contact.phone)} className={`${tile} h-full hover:border-brand`} data-event="click_call">
-              <MiniIcon kind="menu" className="h-6 w-6 shrink-0 text-mustard" />
+              <MiniIcon kind="menu" className="h-6 w-6 shrink-0 text-amber" />
               <div><small className={tileLabel}>Tap to call</small><b className="block text-sm leading-tight">{phoneDisplay(contact.phone)}</b></div>
             </a>
           </li>
@@ -164,9 +164,9 @@ export default async function Home() {
       </section>
 
       {/* ---- CATEGORIES ---------------------------------------------------------------------------------- */}
-      <section id="categories" aria-labelledby="categories-h" className="bg-cream text-ink">
+      <section id="categories" aria-labelledby="categories-h">
         <div className="mx-auto max-w-6xl px-4 py-12">
-          <h2 id="categories-h" className={h2}>Choose your <span className="text-ketchup">favourite</span></h2>
+          <h2 id="categories-h" className={h2}>Choose your <span className="text-brand">favourite</span></h2>
           <ul className="mt-6 flex gap-5 overflow-x-auto pb-3 sm:grid sm:grid-cols-4 sm:overflow-visible lg:grid-cols-7">
             {menu.categories.map((cat) => {
               const img = photoCloud ? home.categories[cat.slug] : undefined;
@@ -174,7 +174,7 @@ export default async function Home() {
               return (
                 <li key={cat.slug} className="w-28 shrink-0 text-center sm:w-auto">
                   <Link href={`/menu#${cat.slug}`} className="group block no-underline">
-                    <span className="mx-auto block h-24 w-24 overflow-hidden rounded-full border-4 border-white bg-ink shadow-md transition group-hover:border-ketchup motion-safe:group-hover:-translate-y-1 sm:h-28 sm:w-28">
+                    <span className="mx-auto block h-24 w-24 overflow-hidden rounded-full border-[3px] border-line bg-ink transition group-hover:border-brand motion-safe:group-hover:-translate-y-1 sm:h-28 sm:w-28">
                       {img ? (
                         // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
                         <img src={photoUrl(photoCloud, img, 400)} alt="" width={200} height={150} loading="lazy" decoding="async" className="h-full w-full object-cover" />
@@ -184,7 +184,7 @@ export default async function Home() {
                         <CategoryArt slug={cat.slug} className="h-full w-full bg-surface-2 p-2" />
                       )}
                     </span>
-                    <span className="mt-2 block text-sm font-extrabold text-ink">{cat.name}</span>
+                    <span className="mt-2 block text-[13px] font-bold uppercase tracking-wider text-text">{cat.name}</span>
                   </Link>
                 </li>
               );
@@ -194,9 +194,9 @@ export default async function Home() {
       </section>
 
       {/* ---- OFFERS (live) --------------------------------------------------------------------------------- */}
-      <section aria-labelledby="offers-h" className="bg-ketchup text-cream">
-        <div className="mx-auto max-w-6xl px-4 py-12">
-          <h2 id="offers-h" className={h2}>Hot <span className="text-mustard">offers</span></h2>
+      <section aria-labelledby="offers-h">
+        <div className="mx-auto max-w-6xl px-4 pb-12">
+          <h2 id="offers-h" className={h2}>Hot <span className="text-brand">offers</span></h2>
           <div className="mt-6 min-h-[11rem]">
             <Suspense fallback={null}>
               <HomeOfferCards />
@@ -206,17 +206,17 @@ export default async function Home() {
       </section>
 
       {/* ---- POPULAR ---------------------------------------------------------------------------------------- */}
-      <section aria-labelledby="popular" className="bg-butter text-ink">
-        <div className="mx-auto max-w-6xl px-4 py-12">
+      <section aria-labelledby="popular">
+        <div className="mx-auto max-w-6xl px-4 pb-12">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 id="popular" className={h2}>Most <span className="text-ketchup">popular</span></h2>
-            <Link href="/menu" className="font-extrabold text-ketchup hover:underline">View full menu →</Link>
+            <h2 id="popular" className={h2}>Most <span className="text-brand">popular</span></h2>
+            <Link href="/menu" className="font-bold text-amber hover:underline">View full menu →</Link>
           </div>
           <ul className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {menu.popular.map((item) => {
               const slug = slugOf.get(item.category) ?? "";
               return (
-                <li key={item.id} className="flex min-w-0 gap-3.5 rounded-2xl border border-[#ecd28a] bg-white p-3 text-ink shadow-sm transition hover:border-ketchup">
+                <li key={item.id} className="flex min-w-0 gap-3.5 rounded-2xl border border-line bg-surface p-3 transition hover:border-brand/50">
                   {photoCloud && item.photo ? (
                     // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
                     <img src={photoUrl(photoCloud, item.photo.key, 400)} srcSet={photoSrcSet(photoCloud, item.photo.key)} sizes="112px" alt={item.photo.alt} width={112} height={112} loading="lazy" decoding="async" className="h-28 w-28 shrink-0 rounded-xl bg-surface-2 object-cover" />
@@ -228,12 +228,12 @@ export default async function Home() {
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <div className="flex items-baseline justify-between gap-2">
                       <h3 className="font-bold leading-tight">{item.name}</h3>
-                      <span className="whitespace-nowrap font-extrabold text-ketchup">{formatPence(item.price)}</span>
+                      <span className="whitespace-nowrap font-extrabold text-amber">{formatPence(item.price)}</span>
                     </div>
-                    <p className="line-clamp-2 text-[13px] leading-snug text-ink/70">{item.description}</p>
+                    <p className="line-clamp-2 text-[13px] leading-snug text-muted">{item.description}</p>
                     {item.dietaryTags.length > 0 && (
                       <ul className="flex flex-wrap gap-1.5">
-                        {item.dietaryTags.map((t) => <li key={t} className="rounded-full border border-ink/25 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-ink/80">{tagLabel.get(t) ?? t}</li>)}
+                        {item.dietaryTags.map((t) => <li key={t} className="rounded-full border border-line px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-text/85">{tagLabel.get(t) ?? t}</li>)}
                       </ul>
                     )}
                     <div className="mt-auto flex justify-end">
@@ -245,16 +245,16 @@ export default async function Home() {
             })}
           </ul>
           <p className="mt-6 flex flex-wrap items-center justify-center gap-6">
-            <Link href="/menu" className="btn border-ink text-ink hover:bg-ink/5">View full menu</Link>
-            <Link href="/allergens" className="font-extrabold text-ketchup hover:underline">Allergen info →</Link>
+            <Link href="/menu" className="btn btn-ghost">View full menu</Link>
+            <Link href="/allergens" className="font-bold text-amber hover:underline">Allergen info →</Link>
           </p>
         </div>
       </section>
 
       {/* ---- HOW ORDERING WORKS ----------------------------------------------------------------------------- */}
-      <section aria-labelledby="how-h" className="bg-mustard text-ink">
-        <div className="mx-auto max-w-6xl px-4 py-12">
-          <h2 id="how-h" className={h2}>How it <span className="text-ketchup">works</span></h2>
+      <section aria-labelledby="how-h">
+        <div className="mx-auto max-w-6xl px-4 pb-12">
+          <h2 id="how-h" className={h2}>How it <span className="text-brand">works</span></h2>
           <ol className="mt-6 grid gap-4 sm:grid-cols-3">
             {(
               [
@@ -263,11 +263,11 @@ export default async function Home() {
                 ["pay", "Pay your way", "Card, bank or cash on delivery."],
               ] as const
             ).map(([icon, title, text], n) => (
-              <li key={icon} className="relative rounded-2xl border border-ink/10 bg-cream p-5 pt-6 shadow-sm">
-                <span aria-hidden="true" className="absolute -top-4 left-5 flex h-9 w-9 items-center justify-center rounded-full bg-ketchup font-display text-xl text-white shadow">{n + 1}</span>
-                <MiniIcon kind={icon} className="h-8 w-8 text-ketchup" />
-                <h3 className="mt-2 font-display text-2xl">{title}</h3>
-                <p className="mt-1 text-ink/75">{text}</p>
+              <li key={icon} className="relative rounded-2xl border border-line bg-surface p-5 pt-6">
+                <span aria-hidden="true" className="absolute -top-4 left-5 flex h-9 w-9 items-center justify-center rounded-full bg-brand font-display text-xl text-ink shadow">{n + 1}</span>
+                <MiniIcon kind={icon} className="h-8 w-8 text-amber" />
+                <h3 className="mt-2 font-display text-2xl uppercase">{title}</h3>
+                <p className="mt-1 text-muted">{text}</p>
               </li>
             ))}
           </ol>
@@ -275,28 +275,28 @@ export default async function Home() {
       </section>
 
       {/* ---- GOOGLE REVIEWS: renders nothing until configured; loads Google only after first paint --------- */}
-      <section id="reviews" className="bg-ink">
-        <div className="mx-auto max-w-6xl px-4 py-12 empty:hidden">
+      <section id="reviews">
+        <div className="mx-auto max-w-6xl px-4 pb-12 empty:hidden">
           <ReviewsBlock />
         </div>
       </section>
 
       {/* ---- ABOUT ------------------------------------------------------------------------------------------ */}
-      <section aria-labelledby="about-h" className="bg-cherry text-cream">
-        <div className="mx-auto max-w-6xl px-4 py-12">
-          <div>
-            <h2 id="about-h" className={h2}>About <span className="text-mustard">Food Haus</span></h2>
-            <p className="mt-4 max-w-3xl text-lg text-cream/90">Food Haus is a halal burger takeaway on {contact.street} in {contact.locality}. Our burgers use smashed beef patties and crispy fried chicken, and our wings and tenders come in homemade sauces, from sticky Korean to hot honey and peri peri.</p>
-            <p className="mt-3 max-w-3xl text-lg text-cream/90">Order for delivery, pop in to collect, or call us on {phoneDisplay(contact.phone)}.</p>
-            <p className="mt-5"><Link href="/about" className="btn btn-primary">More about us</Link></p>
+      <section aria-labelledby="about-h">
+        <div className="mx-auto max-w-6xl px-4 pb-12">
+          <div className="rounded-2xl border border-line bg-surface p-6 sm:p-8">
+            <h2 id="about-h" className={h2}>About <span className="text-brand">Food Haus</span></h2>
+            <p className="mt-4 max-w-3xl text-lg text-text/85">Food Haus is a halal burger takeaway on {contact.street} in {contact.locality}. Our burgers use smashed beef patties and crispy fried chicken, and our wings and tenders come in homemade sauces, from sticky Korean to hot honey and peri peri.</p>
+            <p className="mt-3 max-w-3xl text-lg text-text/85">Order for delivery, pop in to collect, or call us on {phoneDisplay(contact.phone)}.</p>
+            <p className="mt-5"><Link href="/about" className="font-bold text-amber hover:underline">More about us →</Link></p>
           </div>
         </div>
       </section>
 
       {/* ---- FIND US + HOURS + DELIVERY AREA ---------------------------------------------------------------- */}
-      <section aria-labelledby="find" className="bg-cream text-ink">
-        <div className="mx-auto max-w-6xl px-4 py-12">
-          <h2 id="find" className={h2}>Find us &amp; <span className="text-ketchup">delivery area</span></h2>
+      <section aria-labelledby="find">
+        <div className="mx-auto max-w-6xl px-4 pb-14">
+          <h2 id="find" className={h2}>Find us &amp; <span className="text-brand">delivery area</span></h2>
           <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* The map: Google's embed, loaded only when it scrolls near (loading="lazy"); no key needed. */}
             <div className="min-h-[320px] min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
@@ -309,7 +309,7 @@ export default async function Home() {
               />
             </div>
             <div className="min-w-0 space-y-4">
-              <div className="rounded-2xl border border-line bg-surface p-5 text-text">
+              <div className="rounded-2xl border border-line bg-surface p-5">
                 <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Address</h3>
                 <p className="mt-1 text-lg">{shop.name}, {fullAddress(contact)}</p>
                 <div className="mt-4 flex flex-wrap gap-3">
@@ -319,7 +319,7 @@ export default async function Home() {
               </div>
               {/* Opening hours (R5.1), from the same settings as the status above and the footer. Nothing until the owner enters them. */}
               {timetable.length > 0 && (
-                <div className="rounded-2xl border border-line bg-surface p-5 text-text" data-testid="home-hours">
+                <div className="rounded-2xl border border-line bg-surface p-5" data-testid="home-hours">
                   <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Opening hours</h3>
                   <dl className="mt-2 divide-y divide-line">
                     {timetable.map((r) => (
@@ -334,7 +334,7 @@ export default async function Home() {
               )}
             </div>
             {zoneFacts.length > 0 && (
-              <div className="min-w-0 rounded-2xl border border-line bg-surface p-5 text-text md:col-span-2">
+              <div className="min-w-0 rounded-2xl border border-line bg-surface p-5 md:col-span-2">
                 <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Areas we deliver to</h3>
                 <p className="mt-1">{zoneFacts.map((z) => z.district).join(", ")}</p>
                 <PostcodeCheck zones={zoneFacts} />
@@ -345,22 +345,22 @@ export default async function Home() {
       </section>
 
       {/* ---- FAQ (plain answers; nothing here needs JavaScript) ---------------------------------------------- */}
-      <section id="faq" aria-labelledby="faq-h" className="bg-butter text-ink">
-        <div className="mx-auto max-w-6xl px-4 pb-36 pt-12">
-          <h2 id="faq-h" className={h2}>Quick <span className="text-ketchup">answers</span></h2>
+      <section id="faq" aria-labelledby="faq-h">
+        <div className="mx-auto max-w-6xl px-4 pb-14">
+          <h2 id="faq-h" className={h2}>Quick <span className="text-brand">answers</span></h2>
           <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
             {faqs.map(([q, a]) => (
-              <details key={q} className="group min-w-0 rounded-xl border border-[#ecd28a] bg-white">
+              <details key={q} className="group min-w-0 rounded-xl border border-line bg-surface">
                 <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 font-semibold [&::-webkit-details-marker]:hidden">
                   {q}
-                  <span aria-hidden="true" className="text-2xl leading-none text-ketchup group-open:hidden">+</span>
-                  <span aria-hidden="true" className="hidden text-2xl leading-none text-ketchup group-open:inline">−</span>
+                  <span aria-hidden="true" className="text-2xl leading-none text-amber group-open:hidden">+</span>
+                  <span aria-hidden="true" className="hidden text-2xl leading-none text-amber group-open:inline">−</span>
                 </summary>
-                <p className="px-5 pb-4 text-ink/80">{a}</p>
+                <p className="px-5 pb-4 text-text/85">{a}</p>
               </details>
             ))}
           </div>
-          <p className="mt-4"><Link href="/allergens" className="font-extrabold text-ketchup hover:underline">Allergies? Read our allergen information →</Link></p>
+          <p className="mt-4"><Link href="/allergens" className="font-bold text-amber hover:underline">Allergies? Read our allergen information →</Link></p>
         </div>
       </section>
     </main>

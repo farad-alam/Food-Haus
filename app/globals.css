@@ -20,11 +20,6 @@
   --crimson: #7e1f12;
   --crimson-2: #5e170d;
   --amber: #ffb020;
-  /* Warm food colours: ketchup red, mustard yellow, butter (light yellow), deep cherry red. */
-  --ketchup: #c81e14;
-  --cherry: #7a140c;
-  --mustard: #ffc629;
-  --butter: #fff0c2;
 }
 
 @theme inline {
@@ -41,10 +36,6 @@
   --color-crimson: var(--crimson);
   --color-crimson-2: var(--crimson-2);
   --color-amber: var(--amber);
-  --color-ketchup: var(--ketchup);
-  --color-cherry: var(--cherry);
-  --color-mustard: var(--mustard);
-  --color-butter: var(--butter);
   --font-sans: var(--font-body);
   --font-display: var(--font-display);
 }
@@ -135,7 +126,7 @@ body {
    square picture's left edge (desktop) or top edge (phone) masked away so it melts into the page: no box. */
 .hero-bg {
   background-color: var(--ink);
-  background-image: radial-gradient(ellipse 50% 80% at 76% 55%, rgb(214 38 27 / 0.5), transparent 70%), radial-gradient(ellipse 30% 50% at 80% 60%, rgb(255 138 31 / 0.25), transparent 70%);
+  background-image: radial-gradient(ellipse 45% 70% at 76% 55%, rgb(244 123 32 / 0.26), transparent 70%);
 }
 .hero-mask {
   -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 38%, #000 96%, transparent 100%);
@@ -148,17 +139,4 @@ body {
 .hero-mask-top {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 14%);
-}
-
-/* The public site is warm, not pure black: a deep red-brown ground instead of #0b0b0b. Scoped to the public
-   layout so the admin panel keeps its neutral dark theme. */
-.theme-warm {
-  --ink: #1c0b08;
-  --surface: #2b130d;
-  --surface-2: #3a1b13;
-  --line: #5b3024;
-  --text: #fff4e6;
-  --muted: #e2c6b8;
-  background: var(--ink);
-  color: var(--text);
 }
