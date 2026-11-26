@@ -21,7 +21,7 @@ import { getLiveZones } from "@/lib/zones-public";
 import { DIETARY_TAGS } from "@/lib/menu-constants";
 import { fullAddress, mapsLinkFor, phoneDisplay, telHref } from "@/lib/contact-format";
 import { getPhotoCloudName } from "@/lib/photos";
-import { bannerSrcSet, bannerUrl, photoSrcSet, photoUrl, squareSrcSet, squareUrl } from "@/lib/photos/keys";
+import { photoSrcSet, photoUrl, squareSrcSet, squareUrl } from "@/lib/photos/keys";
 import { shop } from "@/lib/shop";
 
 export const metadata: Metadata = pageMetadata({
@@ -198,16 +198,7 @@ export default async function Home() {
 
       {/* ---- POPULAR ---------------------------------------------------------------------------------------- */}
       <section aria-labelledby="popular">
-        {/* The wide feast banner (decoration): the admin-uploaded one, else the built-in one. Its black background melts into the page. */}
-        <div aria-hidden="true" className="mx-auto max-w-[1100px]">
-          {photoCloud && home.banner ? (
-            // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
-            <img src={bannerUrl(photoCloud, home.banner, 1024)} srcSet={bannerSrcSet(photoCloud, home.banner)} sizes="(min-width: 1100px) 1100px, 100vw" alt="" width={1600} height={900} loading="lazy" decoding="async" className="aspect-video w-full object-cover" />
-          ) : (
-            <FoodPicture image={HOME_DEFAULTS.banner} sizes="(min-width: 1100px) 1100px, 100vw" imgClassName="w-full" />
-          )}
-        </div>
-        <div className="mx-auto max-w-6xl px-4 pb-12 pt-2">
+        <div className="mx-auto max-w-6xl px-4 pb-12">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 id="popular" className={h2}>Most <span className="text-brand">popular</span></h2>
             <Link href="/menu" className="font-bold text-amber hover:underline">View full menu →</Link>
