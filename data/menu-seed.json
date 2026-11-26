@@ -37,7 +37,7 @@
       "min_picks": 0,
       "max_picks": 1,
       "options": [
-        { "name": "Meal (fries + drink — contents TBC with owner)", "price_change": 349 }
+        { "name": "Meal (regular chips + any drink)", "price_change": 349 }
       ]
     }
   ],

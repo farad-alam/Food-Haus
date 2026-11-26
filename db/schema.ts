@@ -217,6 +217,9 @@ export const settings = pgTable("settings", {
   contact: jsonb("contact").$type<Record<string, string | null>>().notNull().default({}), // shop contact and company details (lib/contact.ts); {} = not yet confirmed by the owner
   // Home page images (R5.1): Cloudinary public ids for the hero and the category tiles (lib/home-images.ts). {} = none uploaded yet.
   homeImages: jsonb("home_images").$type<Record<string, unknown>>().notNull().default({}),
+  // Set once by scripts/placeholders.mts (the build) after it has filled in the starter hours, zones and drinks, so a
+  // later build never puts back something the owner has since changed or removed.
+  startersAppliedAt: timestamp("starters_applied_at", { withTimezone: true }),
 });
 
 export const adminUser = pgTable("admin_user", {

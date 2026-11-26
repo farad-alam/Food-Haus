@@ -57,6 +57,13 @@
       "when": 1795098130634,
       "tag": "0007_home_images",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795721083364,
+      "tag": "0008_starters_applied",
+      "breakpoints": true
     }
   ]
 }

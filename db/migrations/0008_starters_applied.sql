@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "starters_applied_at" timestamp with time zone;

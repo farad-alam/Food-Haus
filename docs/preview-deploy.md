@@ -9,7 +9,8 @@ What the preview does NOT do: card payment, emails, reviews, analytics, the bot 
 1. **preflight**: stops with a plain message, before touching anything, if a variable is missing, `NEXT_PUBLIC_SITE_URL` is not an https address, or `wrangler.jsonc` still has placeholder cache ids.
 2. **migrate**: applies the database migrations (safe to repeat).
 3. **seed**: loads the 38 sample menu items only if the menu is empty (never overwrites).
-4. **bootstrap**: creates the first owner if no admin exists and prints the **login address** (`/admin/login`) in the build log: admin login is email and password only (owner decision, R9.2). Never prints the password. With the optional `ADMIN_TWO_STEP=on` it prints a one-time two-step setup link instead.
+4. **starter data** (`scripts/placeholders.mts`, once, only into empty tables, then recorded in `settings.starters_applied_at` so a later build never puts back anything the owner changed or removed): opening hours 3pm-11pm every day (confirmed); **PLACEHOLDER** delivery zones LU1 to LU6 at a 2.50 fee, 10.00 minimum and 40 minutes; **PLACEHOLDER** drinks "Soft drink" 1.70 and "Red Bull" 1.99 (allergens left unentered, never guessed); and the meal option renamed to "Meal (regular chips + any drink)". Customers are charged the placeholder fee and minimum, so the owner replaces the zones (Admin → Settings → Delivery zones) and the drinks (Admin → Menu) before real orders.
+5. **bootstrap**: creates the first owner if no admin exists and prints the **login address** (`/admin/login`) in the build log: admin login is email and password only (owner decision, R9.2). Never prints the password. With the optional `ADMIN_TWO_STEP=on` it prints a one-time two-step setup link instead.
 5. **build**: `opennextjs-cloudflare build`. Then the dashboard's deploy command uploads the cache and the Worker.
 
 ## Dashboard settings
