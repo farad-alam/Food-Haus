@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Bebas_Neue, Inter } from "next/font/google";
+import { Lilita_One, Nunito } from "next/font/google";
 import "./globals.css";
 import { shop, SITE_URL } from "@/lib/shop";
 
 // R10.6: two self-hosted families, Latin subset, font-display swap.
-const display = Bebas_Neue({ weight: "400", subsets: ["latin"], variable: "--font-display", display: "swap" });
-const body = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+// Lilita One: a chunky, friendly "street food" face for headings; Nunito: rounded and easy to read for everything else.
+const display = Lilita_One({ weight: "400", subsets: ["latin"], variable: "--font-display", display: "swap" });
+const body = Nunito({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 
 export const viewport: Viewport = {
   width: "device-width",
