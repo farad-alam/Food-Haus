@@ -9,14 +9,14 @@ export * from "./contact-format";
 // database starts, taken from the shop's Google Maps listing. The owner confirms them by saving once.
 
 export const DEFAULT_CONTACT: Contact = {
-  legalName: null,
+  legalName: "Food Haus Ltd", // Companies House record (company 16831187, active), checked by the owner
   phone: "+447438795428",
   email: "FoodHausfoodhaus72@gmail.com",
   street: "314-318 Selbourne Road",
   locality: "Luton",
   postcode: "LU4 8NU",
-  companyNumber: null,
-  registeredOffice: null,
+  companyNumber: "16831187",
+  registeredOffice: "314-318 Selbourne Road, Luton, England, LU4 8NU",
   vatNumber: null,
 };
 

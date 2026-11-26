@@ -51,10 +51,10 @@ describe("the form schema", () => {
 });
 
 describe("what the site reads", () => {
-  it("a fresh database starts from the Google listing values, with NO invented legal name or company numbers", () => {
+  it("a fresh database starts from the Google listing values plus the Companies House record the owner checked (no invented legal details)", () => {
     expect(contactFromStored({})).toEqual(DEFAULT_CONTACT);
-    expect(DEFAULT_CONTACT.legalName).toBeNull();
-    expect(DEFAULT_CONTACT.companyNumber).toBeNull();
+    expect(DEFAULT_CONTACT).toMatchObject({ legalName: "Food Haus Ltd", companyNumber: "16831187", registeredOffice: "314-318 Selbourne Road, Luton, England, LU4 8NU" });
+    expect(DEFAULT_CONTACT.vatNumber).toBeNull(); // not VAT registered as far as we know: never guessed
     expect(isConfirmed({})).toBe(false);
     expect(isConfirmed(contactSchema.parse(good))).toBe(true);
   });
@@ -69,7 +69,8 @@ describe("what the site reads", () => {
     expect(mapsLinkFor(c)).toContain(encodeURIComponent("Food Haus 314-318 Selbourne Road, Luton LU4 8NU"));
   });
   it("approval needs the legal name, company number and registered office", () => {
-    expect(missingForApproval(DEFAULT_CONTACT)).toEqual(["legal name", "Companies House number", "registered office"]);
+    expect(missingForApproval(DEFAULT_CONTACT)).toEqual([]);
+    expect(missingForApproval({ ...DEFAULT_CONTACT, legalName: null, companyNumber: null, registeredOffice: null })).toEqual(["legal name", "Companies House number", "registered office"]);
     expect(missingForApproval(contactSchema.parse(good))).toEqual([]);
   });
 });
