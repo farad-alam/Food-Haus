@@ -72,6 +72,15 @@ export default async function Home() {
   const deliveryTime = range(minutes, (n) => `${n} min`);
   const minOrder = range(minOrders, formatPence);
 
+  const faqs: [string, string][] = [
+    ["Do you deliver to my area?", zoneFacts.length > 0 ? `We deliver to ${zoneFacts.map((z) => z.district).join(", ")}. Use the postcode checker above, or enter your postcode at checkout and it tells you straight away.` : "Enter your postcode at checkout and it tells you straight away whether we deliver to you."],
+    ["Is your food halal?", "Yes, our food is 100% halal."],
+    ["How do I order?", `Tap Order now, add your food to the basket and check out. No account needed. You can also call us on ${phoneDisplay(contact.phone)}.`],
+    ["How long does delivery take?", deliveryTime ? `Usually ${deliveryTime}, depending on your area. Busy evenings can take a little longer.` : "Your estimated time is shown at checkout. Busy evenings can take a little longer."],
+    ["How can I pay?", "Card, bank or cash on delivery. You choose when you check out."],
+    ["I have an allergy. What should I do?", `Please tell us about any allergy or intolerance before you order. Call ${phoneDisplay(contact.phone)} and we will talk you through the menu, and see our allergen information page.`],
+  ];
+
   const tile = "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-surface-2 px-3.5 py-3";
   const tileLabel = "block text-[11px] uppercase tracking-widest text-muted";
   const h2 = "font-display text-4xl uppercase leading-none sm:text-5xl";
@@ -289,29 +298,41 @@ export default async function Home() {
         <div className="mx-auto max-w-6xl px-4 pb-14">
           <h2 id="find" className={h2}>Find us &amp; <span className="text-brand">delivery area</span></h2>
           <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="min-w-0 rounded-2xl border border-line bg-surface p-5">
-              <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Address</h3>
-              <p className="mt-1 text-lg">{shop.name}, {fullAddress(contact)}</p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <a href={telHref(contact.phone)} className="btn btn-primary" data-event="click_call">Call {phoneDisplay(contact.phone)}</a>
-                <a href={mapsLinkFor(contact)} rel="noopener noreferrer" className="btn btn-ghost" data-event="click_directions">Get directions</a>
-              </div>
+            {/* The map: Google's embed, loaded only when it scrolls near (loading="lazy"); no key needed. */}
+            <div className="min-h-[320px] min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
+              <iframe
+                title={`Map of ${shop.name}, ${fullAddress(contact)}`}
+                src={`https://www.google.com/maps?q=${encodeURIComponent(fullAddress(contact))}&output=embed`}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                className="block h-full min-h-[320px] w-full border-0 [filter:grayscale(0.3)_invert(0.92)_hue-rotate(180deg)]"
+              />
             </div>
-            {/* Opening hours (R5.1), from the same settings as the status above and the footer. Nothing until the owner enters them. */}
-            {timetable.length > 0 && (
-              <div className="min-w-0 rounded-2xl border border-line bg-surface p-5" data-testid="home-hours">
-                <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Opening hours</h3>
-                <dl className="mt-2 divide-y divide-line">
-                  {timetable.map((r) => (
-                    <div key={r.day} className="flex justify-between gap-4 py-1.5">
-                      <dt className="font-bold">{r.day}</dt>
-                      <dd className={r.times === "Closed" ? "text-muted" : ""}>{r.times}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="mt-2 text-sm text-muted">Times are UK time. We may close on bank holidays.</p>
+            <div className="min-w-0 space-y-4">
+              <div className="rounded-2xl border border-line bg-surface p-5">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Address</h3>
+                <p className="mt-1 text-lg">{shop.name}, {fullAddress(contact)}</p>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <a href={telHref(contact.phone)} className="btn btn-primary" data-event="click_call">Call {phoneDisplay(contact.phone)}</a>
+                  <a href={mapsLinkFor(contact)} rel="noopener noreferrer" className="btn btn-ghost" data-event="click_directions">Get directions</a>
+                </div>
               </div>
-            )}
+              {/* Opening hours (R5.1), from the same settings as the status above and the footer. Nothing until the owner enters them. */}
+              {timetable.length > 0 && (
+                <div className="rounded-2xl border border-line bg-surface p-5" data-testid="home-hours">
+                  <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Opening hours</h3>
+                  <dl className="mt-2 divide-y divide-line">
+                    {timetable.map((r) => (
+                      <div key={r.day} className="flex justify-between gap-4 py-1.5">
+                        <dt className="font-bold">{r.day}</dt>
+                        <dd className={r.times === "Closed" ? "text-muted" : ""}>{r.times}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="mt-2 text-sm text-muted">Times are UK time. We may close on bank holidays.</p>
+                </div>
+              )}
+            </div>
             {zoneFacts.length > 0 && (
               <div className="min-w-0 rounded-2xl border border-line bg-surface p-5 md:col-span-2">
                 <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Areas we deliver to</h3>
@@ -320,6 +341,26 @@ export default async function Home() {
               </div>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* ---- FAQ (plain answers; nothing here needs JavaScript) ---------------------------------------------- */}
+      <section id="faq" aria-labelledby="faq-h">
+        <div className="mx-auto max-w-6xl px-4 pb-14">
+          <h2 id="faq-h" className={h2}>Quick <span className="text-brand">answers</span></h2>
+          <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {faqs.map(([q, a]) => (
+              <details key={q} className="group min-w-0 rounded-xl border border-line bg-surface">
+                <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 font-semibold [&::-webkit-details-marker]:hidden">
+                  {q}
+                  <span aria-hidden="true" className="text-2xl leading-none text-amber group-open:hidden">+</span>
+                  <span aria-hidden="true" className="hidden text-2xl leading-none text-amber group-open:inline">−</span>
+                </summary>
+                <p className="px-5 pb-4 text-text/85">{a}</p>
+              </details>
+            ))}
+          </div>
+          <p className="mt-4"><Link href="/allergens" className="font-bold text-amber hover:underline">Allergies? Read our allergen information →</Link></p>
         </div>
       </section>
     </main>
