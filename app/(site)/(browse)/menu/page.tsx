@@ -63,20 +63,22 @@ export default async function MenuPage() {
               {cat.items.map((item) => {
                 const img = resolveMenuItemImage(item, photoCloud);
                 return (
-                <li key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface transition hover:border-brand/60">
+                <li key={item.id} className="flex overflow-hidden rounded-2xl border border-line bg-surface transition hover:border-brand/60">
                   {img && (
-                    // Photo on top of the card. Fixed 4:3 box with explicit size: nothing moves when it arrives (R10.5, R10.8).
-                    // eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 WebP or Cloudinary responsive image
-                    <img src={img.src} srcSet={img.srcSet} sizes="(min-width: 640px) 320px, 90vw" alt={img.alt} width={400} height={300} loading="lazy" decoding="async" className="aspect-[4/3] w-full bg-surface-2 object-cover" />
-                  )}
-                  <div className="flex grow flex-col gap-1 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="font-bold">{item.name}</h3>
-                      <span className="whitespace-nowrap rounded-full bg-brand px-2.5 py-0.5 font-bold text-ink">{formatPence(item.price)}</span>
+                    // 40% left photo column filling card height cleanly with explicit dimensions (R10.5, R10.8).
+                    <div className="w-[40%] shrink-0 bg-surface-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 WebP or Cloudinary responsive image */}
+                      <img src={img.src} srcSet={img.srcSet} sizes="(min-width: 640px) 220px, 40vw" alt={img.alt} width={400} height={300} loading="lazy" decoding="async" className="h-full min-h-[150px] w-full object-cover" />
                     </div>
-                    {item.description && <p className="mt-1 text-sm text-muted">{item.description}</p>}
+                  )}
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3.5 sm:p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-sm font-bold leading-snug sm:text-base">{item.name}</h3>
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-ink sm:text-sm">{formatPence(item.price)}</span>
+                    </div>
+                    {item.description && <p className="text-xs leading-snug text-muted sm:text-sm">{item.description}</p>}
                     <ItemAllergens phone={phone} item={item} options={menu.optionGroups[item.category]?.options ?? []} />
-                    <div className="mt-auto flex justify-end pt-2">
+                    <div className="mt-auto flex justify-end pt-1">
                       <AddToBasket id={item.id} name={item.name} price={item.price} soldOut={item.soldOut} optionGroup={menu.optionGroups[item.category] ?? null} />
                     </div>
                   </div>
