@@ -45,21 +45,21 @@ export default async function Home() {
   const home = await getHomeImages();
   const zones = await getLiveZones();
 
-  // Hero picture (R5.1, R10.5): the image uploaded in Settings (Home page images, hero), else the built-in
-  // one. It is the page's largest element, so it is preloaded; AVIF-only preload is safe (a browser that cannot
-  // use AVIF ignores a preload whose type it does not support and falls back to the <picture> sources).
+  // Hero picture (R5.1, R10.5): the image uploaded in Settings (Home page images, hero), else our
+  // built-in dark studio burger hero background (`/images/hero-bg.webp`, 1600x900).
   const heroBg = photoCloud && home.hero ? home.hero : null;
-  const HERO_SIZES = "(min-width: 1024px) 900px, (min-width: 768px) 600px, 100vw";
+  const HERO_SIZES = "100vw";
   if (heroBg) preload(bannerUrl(photoCloud, heroBg.key, 800), { as: "image", imageSrcSet: bannerSrcSet(photoCloud, heroBg.key), imageSizes: HERO_SIZES, fetchPriority: "high" });
-  else preload(`${HOME_DEFAULTS.hero.base}-1200.avif`, { as: "image", type: "image/avif", imageSrcSet: HOME_DEFAULTS.hero.widths.map((w) => `${HOME_DEFAULTS.hero.base}-${w}.avif ${w}w`).join(", "), imageSizes: HERO_SIZES, fetchPriority: "high" });
+  else preload("/images/hero-bg.webp", { as: "image", type: "image/webp", fetchPriority: "high" });
 
-  /** The hero picture at one of its two placements (right-hand layer / phone strip). Decorative: the headline says everything. */
+  /** The hero background picture. Decorative: the headline says everything. */
   const heroImg = (className: string) =>
     heroBg ? (
       // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
       <img src={bannerUrl(photoCloud, heroBg.key, 800)} srcSet={bannerSrcSet(photoCloud, heroBg.key)} sizes={HERO_SIZES} alt="" width={1600} height={900} loading="eager" fetchPriority="high" decoding="async" className={className} />
     ) : (
-      <FoodPicture image={HOME_DEFAULTS.hero} sizes={HERO_SIZES} loading="eager" fetchPriority="high" imgClassName={className} />
+      // eslint-disable-next-line @next/next/no-img-element -- pre-optimized 1600x900 WebP hero artwork (90.7 KB)
+      <img src="/images/hero-bg.webp" alt="" width={1600} height={900} loading="eager" fetchPriority="high" decoding="async" className={className} />
     );
 
   const slugOf = new Map(menu.categories.map((c) => [c.name, c.slug]));
@@ -89,34 +89,101 @@ export default async function Home() {
     <main className="bg-ink">
       <RestaurantJsonLd menu={menu} hours={hours} contact={contact} />
 
-      {/* ---- HERO (dark edge to edge: CSS glow, the burger anchored right at full hero height, text left) --- */}
-      <section className="hero-bg relative overflow-hidden bg-ink">
-        {/* Tablet and up: the picture (a burger on plain orange, no text) sits at the right at the hero's full height,
-            its left edge faded into the matching orange-brown behind it, so there is no visible box. */}
-        <div aria-hidden="true" className="hero-mask-top absolute bottom-0 right-0 hidden h-[400px] md:block lg:inset-y-0 lg:h-full">
-          {heroImg(`hero-mask h-full w-auto ${heroBg ? "aspect-video" : "aspect-[3/2]"} max-w-none object-cover`)}
+      {/* ---- HERO (dark studio backdrop with floating burgers, atmospheric blur & inline burger headline) --- */}
+      <section className="relative isolate flex min-h-[540px] items-center overflow-hidden bg-[#070707] sm:min-h-[600px] lg:min-h-[650px]">
+        {/* Full-bleed background artwork */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-20 overflow-hidden">
+          {heroImg("h-full w-full object-cover object-[76%_55%] opacity-75 sm:object-right sm:opacity-100")}
         </div>
-        <div className="relative mx-auto max-w-6xl px-4 pb-6 pt-8 sm:pt-12 md:flex md:min-h-[520px] md:items-center md:pb-14 lg:min-h-[600px]">
-          <div className="md:max-w-xs lg:max-w-xl">
-            <p className="inline-block rounded-full bg-ink px-3 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-amber">100% Halal · Luton</p>
-            <h1 className="mt-4 font-display text-5xl leading-[1.02] text-white sm:text-6xl lg:text-7xl">
-              Smash burgers, wings &amp; <span className="text-amber">loaded fries</span> in Luton
+
+        {/* Dark crimson glow & left-side readability scrim */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_68%_at_76%_44%,rgba(165,24,18,0.28),transparent_72%)]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-[#070707] via-[#070707]/90 via-45% to-[#070707]/35 sm:via-[#070707]/85 sm:via-42% sm:to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-ink via-transparent to-[#070707]/60"
+        />
+
+        {/* Blurred depth-of-field table transition along the bottom edge */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-28 bg-gradient-to-t from-ink via-ink/60 to-transparent backdrop-blur-[6px] [mask-image:linear-gradient(to_top,black_45%,transparent)] sm:h-36"
+        />
+
+        <div className="relative mx-auto w-full max-w-6xl px-4 pb-10 pt-10 sm:py-16 lg:py-20">
+          <div className="max-w-xl">
+            <p className="inline-flex items-center rounded-full border border-amber/40 bg-ink/70 px-3.5 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-amber backdrop-blur-sm">
+              100% Halal · Luton
+            </p>
+
+            <h1 className="mt-4 font-sans text-[2.25rem] font-extrabold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[3.65rem]">
+              <span className="inline-flex flex-wrap items-center gap-x-2.5 sm:gap-x-3">
+                <span>Smash</span>
+                <span className="relative inline-flex items-center justify-center align-middle">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 scale-110 rounded-full bg-brand/35 blur-md"
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 256x186 transparent WebP icon */}
+                  <img
+                    src="/images/inline-burger.webp"
+                    alt=""
+                    width={256}
+                    height={186}
+                    loading="eager"
+                    decoding="async"
+                    className="relative h-9 w-auto -rotate-3 drop-shadow-[0_10px_18px_rgba(0,0,0,0.75)] sm:h-12 lg:h-14"
+                  />
+                </span>
+                <span>burgers,</span>
+              </span>
+              <span className="mt-1 block">
+                wings &amp; <span className="text-brand">loaded fries</span>
+              </span>
+              <span className="mt-1 block">in Luton</span>
             </h1>
-            <p className="mt-4 max-w-md text-lg text-white/90">Freshly cooked and delivered, or ready to collect from {contact.street}. Order direct from the shop.</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/menu" className="btn border-ink bg-ink text-white hover:bg-black">Order now</Link>
-              <a href="#categories" className="btn border-white text-white hover:bg-white/10">View menu</a>
+
+            <p className="mt-4 max-w-md text-base leading-relaxed text-neutral-300 sm:text-lg">
+              Freshly cooked and delivered, or ready to collect from {contact.street}. Order direct from the shop.
+            </p>
+
+            <div className="mt-7 flex flex-wrap items-center gap-3.5">
+              <Link
+                href="/menu"
+                className="btn btn-primary !min-h-[48px] !rounded-full !px-6 !py-3 text-base shadow-[0_10px_28px_rgba(244,123,32,0.35)]"
+              >
+                <span>Order now</span>
+                {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 256x186 transparent WebP icon */}
+                <img
+                  src="/images/inline-burger.webp"
+                  alt=""
+                  width={256}
+                  height={186}
+                  loading="eager"
+                  decoding="async"
+                  className="h-5 w-auto"
+                />
+              </Link>
+              <a
+                href="#categories"
+                className="btn btn-ghost !min-h-[48px] !rounded-full !border-white/25 bg-black/45 !px-6 !py-3 text-base text-white backdrop-blur-md hover:!border-brand hover:bg-white/10"
+              >
+                View menu
+              </a>
             </div>
-            <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/30 pt-4 text-sm text-white/90">
+
+            <ul className="mt-8 inline-flex flex-wrap gap-x-5 gap-y-2 rounded-2xl border border-white/15 bg-black/55 px-4 py-3 text-sm text-white/90 backdrop-blur-md sm:mt-10">
               <li className="flex items-center gap-2"><MiniIcon kind="scooter" className="h-5 w-5 text-amber" /> Delivery &amp; collection</li>
               <li className="flex items-center gap-2"><MiniIcon kind="pay" className="h-5 w-5 text-amber" /> Card or cash</li>
               <li className="flex items-center gap-2"><MiniIcon kind="menu" className="h-5 w-5 text-amber" /> No account needed</li>
             </ul>
           </div>
-        </div>
-        {/* On phones the text comes first, then the picture below it, fading in from the top; no box edge. */}
-        <div aria-hidden="true" className="relative -mt-2 md:hidden">
-          {heroImg("hero-mask-phone aspect-square w-full object-cover object-right")}
         </div>
         <Suspense fallback={null}>
           <OfferBadge />

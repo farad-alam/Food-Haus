@@ -25,19 +25,19 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           <Suspense fallback={null}>
             <NoticeBar />
           </Suspense>
-          <header className="sticky top-0 z-30 border-b border-line bg-ink/95 backdrop-blur">
-            <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2">
-              <Link href="/" className="font-display text-3xl leading-none text-brand no-underline" aria-label="Food Haus home">
-                FOOD HAUS
+          <header className="sticky top-0 z-30 border-b border-white/10 bg-ink/80 backdrop-blur-md">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+              <Link href="/" className="font-display text-3xl leading-none tracking-wider text-text no-underline" aria-label="Food Haus home">
+                FOOD <span className="text-brand">HAUS</span>
               </Link>
-              <nav aria-label="Main" className="hidden items-center gap-5 text-sm sm:flex">
-                <Link href="/menu">Menu</Link>
-                <Link href="/offers">Offers</Link>
-                <Link href="/about">About</Link>
-                <Link href="/contact">Contact</Link>
+              <nav aria-label="Main" className="hidden items-center gap-7 text-sm font-medium text-neutral-200 sm:flex">
+                <Link href="/menu" className="transition-colors hover:text-brand">Menu</Link>
+                <Link href="/offers" className="transition-colors hover:text-brand">Offers</Link>
+                <Link href="/about" className="transition-colors hover:text-brand">About</Link>
+                <Link href="/contact" className="transition-colors hover:text-brand">Contact</Link>
               </nav>
               {/* R2: one primary action visible on every public page */}
-              <Link href="/menu" className="btn btn-primary !min-h-[44px] !px-4 !py-2 text-sm">
+              <Link href="/menu" className="btn btn-primary !min-h-[44px] !rounded-full !px-5 !py-2 text-sm shadow-[0_6px_20px_rgba(244,123,32,0.28)]">
                 Order now
               </Link>
             </div>
