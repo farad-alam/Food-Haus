@@ -318,3 +318,12 @@ export const auditLog = pgTable("audit_log", {
   after: jsonb("after"),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Built-in database storage for admin-uploaded menu item photos when Cloudinary
+// is not configured. Keyed by 16-hex SHA-256 content hash (`local/<id>` on `item.photo`).
+export const menuPhoto = pgTable("menu_photo", {
+  id: text("id").primaryKey(),
+  mime: text("mime").notNull(),
+  dataBase64: text("data_base64").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

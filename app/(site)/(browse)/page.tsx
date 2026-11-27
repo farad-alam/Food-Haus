@@ -13,6 +13,7 @@ import { HeroStatus } from "@/components/shop-status";
 import { ReviewsBlock } from "@/components/reviews";
 import { getHomeImages } from "@/lib/home-images";
 import { getMenu } from "@/lib/menu";
+import { resolveMenuItemImage } from "@/lib/menu-photos";
 import { getSchedule } from "@/lib/schedule-public";
 import { weekTimetable } from "@/lib/shop-status";
 import { formatPence } from "@/lib/money";
@@ -21,7 +22,7 @@ import { getLiveZones } from "@/lib/zones-public";
 import { DIETARY_TAGS } from "@/lib/menu-constants";
 import { fullAddress, mapsLinkFor, phoneDisplay, telHref } from "@/lib/contact-format";
 import { getPhotoCloudName } from "@/lib/photos";
-import { bannerSrcSet, bannerUrl, photoSrcSet, photoUrl } from "@/lib/photos/keys";
+import { bannerSrcSet, bannerUrl, photoUrl } from "@/lib/photos/keys";
 import { shop } from "@/lib/shop";
 
 export const metadata: Metadata = pageMetadata({
@@ -322,11 +323,12 @@ export default async function Home() {
               <ul className="grid gap-x-8 gap-y-5 md:grid-cols-2">
                 {menu.popular.map((item) => {
                   const slug = slugOf.get(item.category) ?? "";
+                  const img = resolveMenuItemImage(item, photoCloud);
                   return (
                     <li key={item.id} className="flex min-w-0 gap-3.5 border-b border-dashed border-ink/10 pb-5 last:border-b-0 last:pb-0 md:[&:nth-last-child(-n+2)]:border-b-0 md:[&:nth-last-child(-n+2)]:pb-0">
-                      {photoCloud && item.photo ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
-                        <img src={photoUrl(photoCloud, item.photo.key, 400)} srcSet={photoSrcSet(photoCloud, item.photo.key)} sizes="112px" alt={item.photo.alt} width={112} height={112} loading="lazy" decoding="async" className="h-24 w-24 shrink-0 rounded-2xl bg-[#fbf4ea] object-cover sm:h-28 sm:w-28" />
+                      {img ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 WebP or Cloudinary responsive image
+                        <img src={img.src} srcSet={img.srcSet} sizes="112px" alt={img.alt} width={112} height={112} loading="lazy" decoding="async" className="h-24 w-24 shrink-0 rounded-2xl bg-[#fbf4ea] object-cover sm:h-28 sm:w-28" />
                       ) : (
                         <div aria-hidden="true" className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#9e1b16] to-crimson-2 sm:h-28 sm:w-28">
                           <CategoryArt slug={slug} className="h-14 w-14 -rotate-6 sm:h-16 sm:w-16" />

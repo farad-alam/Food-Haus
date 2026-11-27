@@ -8,6 +8,15 @@ import { DELIVERY_WIDTHS, MAX_DELIVERY_WIDTH } from "./types";
 export const PUBLIC_ID = /^food-haus\/menu\/[0-9a-f]{16}$/;
 export const isPublicId = (k: unknown): k is string => typeof k === "string" && PUBLIC_ID.test(k);
 
+export const LOCAL_PHOTO_ID = /^local\/[0-9a-f]{16}$/;
+export const isLocalPhotoId = (k: unknown): k is string => typeof k === "string" && LOCAL_PHOTO_ID.test(k);
+export const isStoredPhotoKey = (k: unknown): k is string => isPublicId(k) || isLocalPhotoId(k);
+
+export function localPhotoUrl(key: string): string {
+  if (!isLocalPhotoId(key)) return "";
+  return `/api/photos/${key.slice(6)}`;
+}
+
 export async function publicIdFor(bytes: Uint8Array): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
   return `food-haus/menu/${[...d.slice(0, 8)].map((x) => x.toString(16).padStart(2, "0")).join("")}`;

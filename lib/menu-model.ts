@@ -1,6 +1,6 @@
 import seed from "@/data/menu-seed.json";
 import { normaliseEntry } from "./allergens";
-import { isPublicId } from "./photos/keys";
+import { isStoredPhotoKey } from "./photos/keys";
 
 // Pure menu model: types and the builder. No Next.js imports, so the pricing
 // engine and its tests can use it directly. The cached accessor lives in
@@ -114,7 +114,7 @@ export function rowsToMenu(rows: MenuRows): Menu {
             dietaryTags: i.dietaryTags,
             soldOut: i.soldOut,
             visible: i.visible,
-            photo: isPublicId(i.photo) ? { key: i.photo, alt: i.photoAlt?.trim() || i.name } : null, // a malformed stored id shows no photo
+            photo: isStoredPhotoKey(i.photo) ? { key: i.photo, alt: i.photoAlt?.trim() || i.name } : null, // a malformed stored id shows no photo
           };
         });
       return { name: c.name, slug: catSlug, sortOrder: c.sortOrder, items };

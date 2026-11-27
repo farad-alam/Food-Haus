@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ALLERGENS, DIETARY_TAGS } from "@/lib/menu-constants";
-import { photoSrcSet, photoUrl } from "@/lib/photos/keys";
+import { resolveMenuItemImage } from "@/lib/menu-photos";
+import { isLocalPhotoId } from "@/lib/photos/keys";
 import { MAX_ALT_LENGTH, MAX_UPLOAD_BYTES, MIN_SOURCE } from "@/lib/photos/types";
 import { formatPenceExact, parsePounds, penceToInput } from "@/lib/money";
 import type { AdminCategory, AdminItem, AdminOptionGroup, MenuAdminView } from "@/lib/admin/menu";
@@ -188,13 +189,18 @@ function ItemRow({ it, items, categories, cloud, reload }: { it: AdminItem; item
     else setMsg(failMessage(o));
   }
 
+  const rowImg = resolveMenuItemImage(
+    { slug: it.slug, name: it.name, photo: it.photo ? { key: it.photo, alt: it.photoAlt || it.name } : null },
+    cloud,
+  );
+
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-3">
-          {cloud && it.photo && (
-            // eslint-disable-next-line @next/next/no-img-element -- served from our own /media route, already resized
-            <img src={photoUrl(cloud, it.photo, 400)} alt="" width={64} height={48} className="h-12 w-16 shrink-0 rounded object-cover" />
+          {rowImg && (
+            // eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 thumbnail
+            <img src={rowImg.src} alt="" width={64} height={48} className="h-12 w-16 shrink-0 rounded object-cover" />
           )}
           <div className="min-w-0">
           <p className="font-bold">{it.name} <span className="font-normal text-muted">· {formatPenceExact(it.price)}</span></p>
@@ -420,22 +426,63 @@ function AllergenFields({ id, confirmed, selected, subject, onChange }: { id: st
   );
 }
 
-/** Upload, describe or remove one item's photo. The server resizes and re-encodes it; nothing here is trusted. */
+/** Resize and center-crop a photo to 800x600 WebP in-browser for built-in DB storage when Cloudinary is not configured. */
+async function prepareLocalPhoto(file: File): Promise<File> {
+  if (typeof document === "undefined") return file;
+  const bitmap = await createImageBitmap(file);
+  try {
+    const targetW = 800;
+    const targetH = 600;
+    const targetRatio = targetW / targetH;
+    const srcRatio = bitmap.width / bitmap.height;
+    let sx = 0;
+    let sy = 0;
+    let sw = bitmap.width;
+    let sh = bitmap.height;
+    if (srcRatio > targetRatio) {
+      sw = Math.round(bitmap.height * targetRatio);
+      sx = Math.round((bitmap.width - sw) / 2);
+    } else {
+      sh = Math.round(bitmap.width / targetRatio);
+      sy = Math.round((bitmap.height - sh) / 2);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.85));
+    if (!blob) return file;
+    return new File([blob], "photo.webp", { type: "image/webp" });
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** Upload, describe or remove one item's photo. Uses Cloudinary when configured, or built-in DB storage otherwise. */
 function PhotoFields({ item, cloud, onChanged }: { item: AdminItem; cloud: string | null; onChanged: () => void }) {
   const [alt, setAlt] = useState(item.photoAlt ?? "");
   const [msg, setMsg] = useState<{ text: string; good?: boolean }>({ text: "" });
   const [busy, setBusy] = useState(false);
-  const url = `/api/admin/menu/items/${item.id}/photo`;
+  const cloudinaryUrl = `/api/admin/menu/items/${item.id}/photo`;
+  const localUrl = `/api/admin/menu/items/${item.id}/local-photo`;
+  const resolved = resolveMenuItemImage(
+    { slug: item.slug, name: item.name, photo: item.photo ? { key: item.photo, alt: item.photoAlt || item.name } : null },
+    cloud,
+  );
+  const hasCustom = Boolean(item.photo && (isLocalPhotoId(item.photo) || cloud));
 
   async function upload(file: File) {
     if (file.size > MAX_UPLOAD_BYTES) return setMsg({ text: `That file is too big. Photos can be up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.` });
     setBusy(true);
     setMsg({ text: "Uploading…", good: true });
-    const form = new FormData();
-    form.append("file", file);
-    form.append("alt", alt);
     try {
-      const res = await fetch(url, { method: "POST", body: form });
+      const payload = cloud ? file : await prepareLocalPhoto(file).catch(() => file);
+      const form = new FormData();
+      form.append("file", payload);
+      form.append("alt", alt);
+      const res = await fetch(cloud ? cloudinaryUrl : localUrl, { method: "POST", body: form });
       const out = await res.json().catch(() => ({}));
       if (res.ok && out.ok !== false) {
         setMsg({ text: "Photo saved.", good: true });
@@ -448,7 +495,7 @@ function PhotoFields({ item, cloud, onChanged }: { item: AdminItem; cloud: strin
   }
   async function saveAlt() {
     setBusy(true);
-    const o = await api("PUT", url, { alt: alt.trim() || null });
+    const o = await api("PUT", cloudinaryUrl, { alt: alt.trim() || null });
     setBusy(false);
     if (o.ok) {
       setMsg({ text: "Description saved.", good: true });
@@ -456,13 +503,13 @@ function PhotoFields({ item, cloud, onChanged }: { item: AdminItem; cloud: strin
     } else setMsg({ text: failMessage(o) });
   }
   async function remove() {
-    if (!window.confirm("Remove this photo?")) return;
+    if (!window.confirm("Remove this custom photo?")) return;
     setBusy(true);
-    const o = await api("DELETE", url);
+    const o = await api("DELETE", isLocalPhotoId(item.photo) ? localUrl : cloudinaryUrl);
     setBusy(false);
     if (o.ok) {
       setAlt("");
-      setMsg({ text: "Photo removed.", good: true });
+      setMsg({ text: "Custom photo removed.", good: true });
       onChanged();
     } else setMsg({ text: failMessage(o) });
   }
@@ -470,14 +517,17 @@ function PhotoFields({ item, cloud, onChanged }: { item: AdminItem; cloud: strin
     <fieldset>
       <legend className="font-bold">Photo</legend>
       <div className="mt-1 space-y-2">
-        {cloud && item.photo ? (
-          // eslint-disable-next-line @next/next/no-img-element -- served from our own /media route, already resized
-          <img src={photoUrl(cloud, item.photo, 800)} srcSet={photoSrcSet(cloud, item.photo)} sizes="320px" alt={item.photoAlt || item.name} width={320} height={240} className="aspect-[4/3] w-80 max-w-full rounded-lg object-cover" />
+        {resolved ? (
+          <div>
+            {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 preview */}
+            <img src={resolved.src} srcSet={resolved.srcSet} sizes="320px" alt={resolved.alt} width={320} height={240} className="aspect-[4/3] w-80 max-w-full rounded-lg object-cover" />
+            {resolved.source === "builtin" && <p className="mt-1 text-xs text-muted">Using built-in photo. Upload a file below to replace it.</p>}
+          </div>
         ) : (
           <p className="text-sm text-muted">No photo yet. The menu shows this item without one.</p>
         )}
         <label className="block text-sm text-muted">
-          {item.photo ? "Replace the photo" : "Add a photo"} (JPEG, PNG or WebP, at least {MIN_SOURCE.width} x {MIN_SOURCE.height} pixels)
+          {resolved ? "Replace the photo" : "Add a photo"} (JPEG, PNG or WebP{cloud ? `, at least ${MIN_SOURCE.width} x ${MIN_SOURCE.height} pixels` : ""})
           <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="mt-1 block min-h-[48px] w-full" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
         </label>
         <label className="block text-sm text-muted">
@@ -485,8 +535,8 @@ function PhotoFields({ item, cloud, onChanged }: { item: AdminItem; cloud: strin
           <input className={`${field} mt-1 block w-full`} value={alt} maxLength={MAX_ALT_LENGTH} placeholder="Double smash burger with melted cheese on a toasted bun" onChange={(e) => setAlt(e.target.value)} />
         </label>
         <div className="flex flex-wrap gap-2">
-          {item.photo && <button type="button" className={btn} disabled={busy} onClick={saveAlt}>Save description</button>}
-          {item.photo && <button type="button" className={btn} disabled={busy} onClick={remove}>Remove photo</button>}
+          {hasCustom && <button type="button" className={btn} disabled={busy} onClick={saveAlt}>Save description</button>}
+          {hasCustom && <button type="button" className={btn} disabled={busy} onClick={remove}>Remove custom photo</button>}
         </div>
         <Msg text={msg.text} good={msg.good} />
       </div>
