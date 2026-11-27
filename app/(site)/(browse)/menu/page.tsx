@@ -63,23 +63,29 @@ export default async function MenuPage() {
               {cat.items.map((item) => {
                 const img = resolveMenuItemImage(item, photoCloud);
                 return (
-                <li key={item.id} className="flex overflow-hidden rounded-2xl border border-line bg-surface transition hover:border-brand/60">
+                <li key={item.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 transition hover:border-brand/60 sm:gap-3.5 sm:p-3.5">
                   {img && (
-                    // 40% left photo column filling card height cleanly with explicit dimensions (R10.5, R10.8).
-                    <div className="w-[40%] shrink-0 bg-surface-2">
+                    // Compact 4:3 thumbnail on the left so the full dish fits cleanly without stretching card height (R10.5, R10.8).
+                    <div className="aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-xl bg-surface-2 sm:w-36">
                       {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 WebP or Cloudinary responsive image */}
-                      <img src={img.src} srcSet={img.srcSet} sizes="(min-width: 640px) 220px, 40vw" alt={img.alt} width={400} height={300} loading="lazy" decoding="async" className="h-full min-h-[150px] w-full object-cover" />
+                      <img src={img.src} srcSet={img.srcSet} sizes="(min-width: 640px) 144px, 112px" alt={img.alt} width={400} height={300} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     </div>
                   )}
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3.5 sm:p-4">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1 self-stretch">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-bold leading-snug sm:text-base">{item.name}</h3>
-                      <span className="shrink-0 whitespace-nowrap rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-ink sm:text-sm">{formatPence(item.price)}</span>
+                      <h3 className="text-sm font-bold leading-snug sm:text-[15px]">{item.name}</h3>
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-ink">{formatPence(item.price)}</span>
                     </div>
-                    {item.description && <p className="text-xs leading-snug text-muted sm:text-sm">{item.description}</p>}
-                    <ItemAllergens phone={phone} item={item} options={menu.optionGroups[item.category]?.options ?? []} />
-                    <div className="mt-auto flex justify-end pt-1">
-                      <AddToBasket id={item.id} name={item.name} price={item.price} soldOut={item.soldOut} optionGroup={menu.optionGroups[item.category] ?? null} />
+                    {item.description && (
+                      <p className="line-clamp-2 text-xs leading-snug text-muted sm:text-[13px]" title={item.description}>
+                        {item.description}
+                      </p>
+                    )}
+                    <div className="mt-auto flex items-end justify-between gap-2 pt-1">
+                      <ItemAllergens phone={phone} item={item} options={menu.optionGroups[item.category]?.options ?? []} />
+                      <div className="shrink-0">
+                        <AddToBasket id={item.id} name={item.name} price={item.price} soldOut={item.soldOut} optionGroup={menu.optionGroups[item.category] ?? null} />
+                      </div>
                     </div>
                   </div>
                 </li>
@@ -101,7 +107,7 @@ export default async function MenuPage() {
 function ItemAllergens({ phone, item, options }: { phone: string; item: { allergens: string[] | null }; options: { allergens: string[] | null }[] }) {
   const { text, ask } = claimText(itemClaim(item.allergens, options.map((o) => o.allergens)), options.length > 0);
   return (
-    <p className="mt-2 text-xs text-muted" data-allergen-claim={item.allergens === null ? "unknown" : "entered"}>
+    <p className="min-w-0 text-[11px] leading-tight text-muted" data-allergen-claim={item.allergens === null ? "unknown" : "entered"}>
       {text}
       {ask && <> Call {phone}.</>}
     </p>
