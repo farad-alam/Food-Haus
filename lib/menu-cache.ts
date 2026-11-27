@@ -1,4 +1,4 @@
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { clearLocalCache } from "./local-cache";
 
 /**
@@ -14,6 +14,12 @@ export function refreshMenuCache(): void {
   try {
     revalidateTag("menu", { expire: 0 });
     revalidateTag("offers", { expire: 0 }); // offers show category names, so a category change must refresh them too
+    revalidatePath("/");
+    revalidatePath("/menu");
+    revalidatePath("/offers");
+    revalidatePath("/allergens");
+    revalidatePath("/areas/[slug]", "page");
+    revalidatePath("/sitemap.xml");
   } catch (e) {
     // Outside a Next request (unit tests) there is nothing to refresh. In
     // production a failure is loud, but must not fail the admin's save: the
@@ -27,6 +33,9 @@ export function refreshOffersCache(): void {
   clearLocalCache("offers");
   try {
     revalidateTag("offers", { expire: 0 });
+    revalidatePath("/");
+    revalidatePath("/menu");
+    revalidatePath("/offers");
   } catch (e) {
     if (!process.env.VITEST) console.error("offers cache refresh failed", e instanceof Error ? e.message : e);
   }
@@ -37,6 +46,8 @@ export function refreshSettingsCache(): void {
   clearLocalCache("settings");
   try {
     revalidateTag("settings", { expire: 0 });
+    revalidatePath("/", "layout");
+    revalidatePath("/sitemap.xml");
   } catch (e) {
     if (!process.env.VITEST) console.error("settings cache refresh failed", e instanceof Error ? e.message : e);
   }

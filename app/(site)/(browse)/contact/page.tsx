@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
+import { BreadcrumbJsonLd } from "@/components/json-ld";
 import { areaSlug } from "@/lib/areas";
 import { formatPenceExact } from "@/lib/money";
 import { getSchedule } from "@/lib/schedule-public";
@@ -19,13 +20,19 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
+export const revalidate = 3600;
+
 export default async function ContactPage() {
-  const timetable = weekTimetable((await getSchedule()).hours);
-  const contact = await getContact();
-  const zones = await getLiveZones().catch(() => []);
+  const [schedule, contact, zones] = await Promise.all([
+    getSchedule(),
+    getContact(),
+    getLiveZones().catch(() => []),
+  ]);
+  const timetable = weekTimetable(schedule.hours);
   const tel = contact.phone;
   return (
     <main className="mx-auto max-w-3xl space-y-4 px-4 py-8">
+      <BreadcrumbJsonLd items={[{ name: "Home", path: "/" }, { name: "Contact", path: "/contact" }]} />
       <h1 className="font-display text-5xl">Contact Food Haus</h1>
       <address className="not-italic text-lg">
         <p>{shop.name}</p>

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AREA_COPY, areaIsIndexable, isAreaSlug } from "@/lib/areas";
+import { BreadcrumbJsonLd } from "@/components/json-ld";
+import { AREA_COPY, areaIsIndexable, areaSlug, isAreaSlug } from "@/lib/areas";
 import { fullAddress, mapsLinkFor } from "@/lib/contact-format";
 import { getContact } from "@/lib/contact-public";
 import { getMenu } from "@/lib/menu";
@@ -11,7 +12,18 @@ import { photoUrl } from "@/lib/photos/keys";
 import { getSchedule } from "@/lib/schedule-public";
 import { pageMetadata } from "@/lib/seo";
 import { weekTimetable } from "@/lib/shop-status";
-import { getZoneBySlug } from "@/lib/zones-public";
+import { getLiveZones, getZoneBySlug } from "@/lib/zones-public";
+
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  try {
+    const zones = await getLiveZones();
+    return zones.map((z) => ({ slug: areaSlug(z.district) }));
+  } catch {
+    return [];
+  }
+}
 
 // A page exists only for a district that is an active delivery zone (R5.8, R11.6). Until the SEO lead adds real
 // local copy for it (lib/areas.ts) the page is noindex and not in the sitemap.
@@ -39,6 +51,13 @@ export default async function AreaPage({ params }: Props) {
   const photoCloud = getPhotoCloudName();
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
+      <BreadcrumbJsonLd
+        items={[
+          { name: "Home", path: "/" },
+          { name: "Delivery area", path: "/contact" },
+          { name: zone.district, path: `/areas/${slug}` },
+        ]}
+      />
       <h1 className="font-display text-5xl">Halal burger delivery in {zone.district}</h1>
       {copy?.intro && <p className="text-lg">{copy.intro}</p>}
       <section aria-labelledby="deliv-h" className="rounded-2xl border border-line bg-surface p-4">

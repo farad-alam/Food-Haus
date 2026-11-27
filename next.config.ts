@@ -1,8 +1,19 @@
 import type { NextConfig } from "next";
 
-// Only production is indexable (requirements R11.13). Everything else —
-// local, preview — sends noindex.
-const isProduction = process.env.APP_ENV === "production";
+// Indexable when APP_ENV is "production" OR when NEXT_PUBLIC_SITE_URL points to
+// the live custom domain (not localhost / *.workers.dev). Local and workers.dev
+// previews continue to send noindex.
+function isIndexableBuild(): boolean {
+  if (process.env.APP_ENV === "production") return true;
+  const raw = process.env.NEXT_PUBLIC_SITE_URL ?? "";
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    return Boolean(host && host !== "localhost" && host !== "127.0.0.1" && !host.endsWith(".workers.dev") && !host.endsWith(".pages.dev"));
+  } catch {
+    return false;
+  }
+}
+const isProduction = isIndexableBuild();
 
 // R13.5: allow only our own files and the exact third-party hosts in use.
 // NOTE: Next.js injects inline bootstrap scripts, so script-src still needs
@@ -60,6 +71,15 @@ const nextConfig: NextConfig = {
     }
     return [
       { source: "/:path*", headers },
+      // Long-lived edge & browser caching for static public images (menu photos, hero, logo, share card).
+      {
+        source: "/(menu|images|home)/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }],
+      },
+      {
+        source: "/(logo-52.webp|logo-104.webp|logo-156.webp|share.png)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }],
+      },
       // The admin panel and its API are never indexed or cached (R11.4).
       {
         source: "/(admin|api/admin)/:path*",

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
-import { RestaurantJsonLd } from "@/components/json-ld";
+import { FaqJsonLd, RestaurantJsonLd } from "@/components/json-ld";
 import { preload } from "react-dom";
 import { Suspense } from "react";
 import { AddToBasket } from "@/components/basket";
@@ -37,14 +37,18 @@ export const metadata: Metadata = pageMetadata({
 // built-in photo the owner supplied (components/home-photos.tsx), else our own drawn art. The built-in photos
 // are decoration for this page only and are never attached to a menu item (item photos are the shop's real
 // food). All decoration is static: no JavaScript, no autoplay, no carousels, nothing moves on its own (R10).
+export const revalidate = 300;
+
 export default async function Home() {
-  const menu = await getMenu();
-  const contact = await getContact();
-  const { hours } = await getSchedule(); // owner-entered opening hours: structured data and the hours block
+  const [menu, contact, { hours }, home, zones] = await Promise.all([
+    getMenu(),
+    getContact(),
+    getSchedule(), // owner-entered opening hours: structured data and the hours block
+    getHomeImages(),
+    getLiveZones(),
+  ]);
   const timetable = weekTimetable(hours);
   const photoCloud = getPhotoCloudName();
-  const home = await getHomeImages();
-  const zones = await getLiveZones();
 
   // Hero picture (R5.1, R10.5): the image uploaded in Settings (Home page images, hero), else our
   // built-in dark studio burger hero background (`/images/hero-bg.webp`, 1600x900).
@@ -88,7 +92,8 @@ export default async function Home() {
 
   return (
     <main className="bg-ink">
-      <RestaurantJsonLd menu={menu} hours={hours} contact={contact} />
+      <RestaurantJsonLd menu={menu} hours={hours} contact={contact} areas={zones.map((z) => z.district)} photoCloud={photoCloud} />
+      <FaqJsonLd faqs={faqs} />
 
       {/* ---- HERO (dark studio backdrop with floating burgers, atmospheric blur & inline burger headline) --- */}
       <section className="relative isolate flex min-h-[540px] items-center overflow-hidden bg-[#070707] sm:min-h-[600px] lg:min-h-[650px]">
@@ -157,6 +162,7 @@ export default async function Home() {
             <div className="mt-7 flex flex-wrap items-center gap-3.5">
               <Link
                 href="/menu"
+                prefetch={true}
                 className="btn btn-primary !min-h-[48px] !rounded-full !px-6 !py-3 text-base shadow-[0_10px_28px_rgba(244,123,32,0.35)]"
               >
                 <span>Order now</span>

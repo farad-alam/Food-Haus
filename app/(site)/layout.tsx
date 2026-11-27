@@ -31,13 +31,13 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
                 FOOD <span className="text-brand">HAUS</span>
               </Link>
               <nav aria-label="Main" className="hidden items-center gap-7 text-sm font-medium text-neutral-200 sm:flex">
-                <Link href="/menu" className="transition-colors hover:text-brand">Menu</Link>
-                <Link href="/offers" className="transition-colors hover:text-brand">Offers</Link>
-                <Link href="/about" className="transition-colors hover:text-brand">About</Link>
-                <Link href="/contact" className="transition-colors hover:text-brand">Contact</Link>
+                <Link href="/menu" prefetch={true} className="transition-colors hover:text-brand">Menu</Link>
+                <Link href="/offers" prefetch={true} className="transition-colors hover:text-brand">Offers</Link>
+                <Link href="/about" prefetch={true} className="transition-colors hover:text-brand">About</Link>
+                <Link href="/contact" prefetch={true} className="transition-colors hover:text-brand">Contact</Link>
               </nav>
               {/* R2: one primary action visible on every public page */}
-              <Link href="/menu" className="btn btn-primary !min-h-[44px] !rounded-full !px-5 !py-2 text-sm shadow-[0_6px_20px_rgba(244,123,32,0.28)]">
+              <Link href="/menu" prefetch={true} className="btn btn-primary !min-h-[44px] !rounded-full !px-5 !py-2 text-sm shadow-[0_6px_20px_rgba(244,123,32,0.28)]">
                 Order now
               </Link>
             </div>

@@ -7,10 +7,12 @@ import { areaIsIndexable, areaSlug } from "@/lib/areas";
 import { getLiveZones } from "@/lib/zones-public";
 import { getSanityConfig, listPosts } from "@/lib/sanity";
 
+export const revalidate = 3600;
+
 // Area pages (/areas/[slug]) and blog articles join the sitemap only once
 // their content is real (R11.6) — nothing templated-and-empty is listed.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const lastModified = new Date("2026-11-03");
+  const lastModified = new Date();
   // The unapproved privacy, cookie and terms drafts are noindex, so they stay out of the sitemap until approved.
   // The allergen page is listed only when the wording is approved AND every item and option has its allergen data.
   let ready = false;
@@ -38,8 +40,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       blog = ["/blog"];
     }
   }
-  return ["", "/menu", "/offers", "/about", "/contact", ...allergens, ...legal, ...areas, ...blog].map((path) => ({
+
+  const entry = (path: string, changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"], priority: number): MetadataRoute.Sitemap[number] => ({
     url: `${SITE_URL}${path}`,
     lastModified,
-  }));
+    changeFrequency,
+    priority,
+  });
+
+  return [
+    entry("", "daily", 1.0),
+    entry("/menu", "daily", 0.9),
+    entry("/offers", "daily", 0.8),
+    entry("/about", "monthly", 0.7),
+    entry("/contact", "monthly", 0.7),
+    ...allergens.map((p) => entry(p, "weekly", 0.6)),
+    ...areas.map((p) => entry(p, "weekly", 0.8)),
+    ...blog.map((p) => entry(p, "weekly", 0.7)),
+    ...legal.map((p) => entry(p, "yearly", 0.3)),
+  ];
 }

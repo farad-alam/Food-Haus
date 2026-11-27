@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { Suspense } from "react";
 import { AddToBasket } from "@/components/basket";
+import { BreadcrumbJsonLd, MenuPageJsonLd } from "@/components/json-ld";
 import { CategoryOffers } from "@/components/live-offers";
 import { ReviewsBadge } from "@/components/reviews";
 import { TrackMenuView } from "@/components/track";
@@ -19,14 +20,19 @@ export const metadata: Metadata = pageMetadata({
   path: "/menu",
 });
 
+export const revalidate = 300;
+
 // R10.9: menu data ships in the HTML — no spinner on first view.
 export default async function MenuPage() {
-  const menu = await getMenu();
-  const phone = phoneDisplay((await getContact()).phone);
+  const [menu, contact] = await Promise.all([getMenu(), getContact()]);
+  const phone = phoneDisplay(contact.phone);
   const photoCloud = getPhotoCloudName();
+  let cardIndex = 0;
 
   return (
     <main>
+      <MenuPageJsonLd menu={menu} photoCloud={photoCloud} />
+      <BreadcrumbJsonLd items={[{ name: "Home", path: "/" }, { name: "Menu", path: "/menu" }]} />
       <TrackMenuView />
       <div className="mx-auto max-w-5xl px-4 pt-5 sm:pt-6">
         <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl">Order Halal Burgers Online in Luton</h1>
@@ -62,13 +68,14 @@ export default async function MenuPage() {
             <ul className="mt-3 grid gap-2.5 sm:grid-cols-2 sm:gap-3">
               {cat.items.map((item) => {
                 const img = resolveMenuItemImage(item, photoCloud);
+                const eager = cardIndex++ < 4;
                 return (
                 <li key={item.id} className="flex items-center gap-2.5 rounded-2xl border border-line bg-surface p-2.5 transition hover:border-brand/60 sm:gap-3 sm:p-3">
                   {img && (
                     // Compact 4:3 thumbnail — fitted, never stretches card height (R10.5, R10.8)
                     <div className="aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl bg-surface-2 sm:w-32">
                       {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 WebP or Cloudinary responsive image */}
-                      <img src={img.src} srcSet={img.srcSet} sizes="(min-width: 640px) 128px, 96px" alt={img.alt} width={400} height={300} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      <img src={img.src} srcSet={img.srcSet} sizes="(min-width: 640px) 128px, 96px" alt={img.alt} width={480} height={360} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" className="h-full w-full object-cover" />
                     </div>
                   )}
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch sm:gap-1">

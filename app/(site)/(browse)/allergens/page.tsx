@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { Suspense } from "react";
 import { AllergenGrid } from "@/components/allergen-grid";
+import { BreadcrumbJsonLd } from "@/components/json-ld";
 import { LegalPage } from "@/components/legal";
 import { claimText, itemClaim, optionClaim, optionText } from "@/lib/allergens";
 import { readinessFromMenu } from "@/lib/allergen-readiness";
@@ -27,11 +28,16 @@ async function menuReady(): Promise<boolean> {
   }
 }
 
+export const revalidate = 300;
+
 export default function Page() {
   return (
-    <Suspense fallback={<main className="mx-auto max-w-3xl px-4 py-8"><p className="text-muted" role="status">Loading…</p></main>}>
-      <Body />
-    </Suspense>
+    <>
+      <BreadcrumbJsonLd items={[{ name: "Home", path: "/" }, { name: "Allergens", path: "/allergens" }]} />
+      <Suspense fallback={<main className="mx-auto max-w-3xl px-4 py-8"><p className="text-muted" role="status">Loading…</p></main>}>
+        <Body />
+      </Suspense>
+    </>
   );
 }
 

@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BreadcrumbJsonLd } from "@/components/json-ld";
 import { getContact } from "@/lib/contact-public";
 import { fullAddress } from "@/lib/contact-format";
 import { pageMetadata } from "@/lib/seo";
 import { shop } from "@/lib/shop";
+
+export const revalidate = 3600;
 
 export const metadata: Metadata = pageMetadata({
   title: "About Food Haus",
@@ -18,6 +21,7 @@ export default async function AboutPage() {
   const contact = await getContact();
   return (
     <main className="mx-auto max-w-3xl space-y-4 px-4 py-8">
+      <BreadcrumbJsonLd items={[{ name: "Home", path: "/" }, { name: "About", path: "/about" }]} />
       <h1 className="font-display text-5xl">About Food Haus</h1>
       <p className="text-lg">
         Food Haus is a halal takeaway at {fullAddress(contact)}. The menu is smash burgers, wings, tenders, wraps and loaded fries, and everything on it is halal.

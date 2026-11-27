@@ -15,6 +15,8 @@ export function pageMetadata(p: { title: string; description: string; path: stri
     alternates: { canonical: p.path },
     openGraph: { type: "website", locale: "en_GB", siteName: shop.name, title: full, description: p.description, url: p.path, images: [SHARE_IMAGE] },
     twitter: { card: "summary_large_image", title: full, description: p.description, images: [SHARE_IMAGE.url] },
-    ...(p.noindex ? { robots: { index: false, follow: true } } : {}),
+    robots: p.noindex
+      ? { index: false, follow: true }
+      : { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
   };
 }
