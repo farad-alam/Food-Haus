@@ -182,6 +182,10 @@ export async function createOrder(deps: CheckoutDeps, input: CheckoutInput): Pro
     }
   }
 
+  if (input.paymentMethod === "card" && !deps.stripeSecretKey) {
+    return fail(503, "PAYMENTS_UNAVAILABLE", "Card payment is not available right now. Please choose cash on delivery or collection.");
+  }
+
   // Reserve a promo use atomically: the conditional UPDATE only succeeds while
   // the limit has room, so two simultaneous orders cannot both take the last use.
   let reservedOffer: number | null = null;

@@ -15,6 +15,8 @@ export type QuoteDeps = {
   now: Date;
   clientIp: string | null;
   ipHashKey?: string;
+  /** Whether online card checkout (Stripe) is configured on this deployment. */
+  cardAvailable?: boolean;
   loadContext?: (db: Db) => Promise<CheckoutContext>;
 };
 
@@ -24,6 +26,7 @@ export type QuoteOutcome = {
     | {
         ok: true;
         open: boolean;
+        cardAvailable: boolean;
         closedMessage?: string;
         closedLabel?: string;
         lines: PricedLine[];
@@ -35,7 +38,7 @@ export type QuoteOutcome = {
         estimatedMinutes: number | null;
         zone: Zone | null;
       }
-    | { ok: false; open: boolean; closedMessage?: string; closedLabel?: string; errors: PricingError[]; zone: Zone | null };
+    | { ok: false; open: boolean; cardAvailable: boolean; closedMessage?: string; closedLabel?: string; errors: PricingError[]; zone: Zone | null };
 };
 type Zone = { district: string; fee: number; minOrder: number; estimatedMinutes: number };
 
@@ -45,6 +48,7 @@ export async function quoteOrder(deps: QuoteDeps, input: QuoteInput): Promise<Qu
 
   const state = shopState({ paused: ctx.settings.paused, pausedMessage: ctx.settings.pausedMessage, hours: ctx.hours, closures: ctx.closures }, now);
   const open = state.open;
+  const cardAvailable = deps.cardAvailable ?? true;
   const closedMessage = closedSentence(state, now) ?? undefined;
   const closedLabel = open ? undefined : closedButtonLabel(state, now); // "Ordering opens today at 12pm"
 
@@ -61,6 +65,7 @@ export async function quoteOrder(deps: QuoteDeps, input: QuoteInput): Promise<Qu
       body: {
         ok: false,
         open,
+        cardAvailable,
         closedMessage,
         closedLabel,
         zone,
@@ -84,13 +89,14 @@ export async function quoteOrder(deps: QuoteDeps, input: QuoteInput): Promise<Qu
 
   if (!priced.ok) {
     if (promoCode && hash && priced.errors.some((e) => isPromoError(e.code))) await recordPromoFailure(db, hash, now);
-    return { status: 200, body: { ok: false, open, closedMessage, closedLabel, errors: priced.errors, zone } };
+    return { status: 200, body: { ok: false, open, cardAvailable, closedMessage, closedLabel, errors: priced.errors, zone } };
   }
   return {
     status: 200,
     body: {
       ok: true,
       open,
+      cardAvailable,
       closedMessage,
       closedLabel,
       lines: priced.lines,

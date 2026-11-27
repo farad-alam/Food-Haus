@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { BasketProvider, StickyBasketBar } from "@/components/basket";
+import { BasketProvider, CartDrawer, HeaderCartButton, StickyBasketBar } from "@/components/basket";
 import { Analytics, CookieBanner, CookieSettingsButton } from "@/components/cookie-consent";
 import { NoticeBar } from "@/components/notice-bar";
 import { validGaId } from "@/lib/consent";
@@ -36,10 +36,13 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
                 <Link href="/about" prefetch={true} className="transition-colors hover:text-brand">About</Link>
                 <Link href="/contact" prefetch={true} className="transition-colors hover:text-brand">Contact</Link>
               </nav>
-              {/* R2: one primary action visible on every public page */}
-              <Link href="/menu" prefetch={true} className="btn btn-primary !min-h-[44px] !rounded-full !px-5 !py-2 text-sm shadow-[0_6px_20px_rgba(244,123,32,0.28)]">
-                Order now
-              </Link>
+              {/* R2: one primary action visible on every public page + e-commerce cart trigger */}
+              <div className="flex items-center gap-2">
+                <HeaderCartButton />
+                <Link href="/menu" prefetch={true} className="btn btn-primary !min-h-[44px] !rounded-full !px-4 !py-2 text-sm shadow-[0_6px_20px_rgba(244,123,32,0.28)] sm:!px-5">
+                  Order now
+                </Link>
+              </div>
             </div>
           </header>
 
@@ -49,6 +52,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           <CookieBanner analyticsId={analyticsId} />
 
           <Suspense fallback={null}>
+            <CartDrawer />
             <StickyBasketBar />
           </Suspense>
 

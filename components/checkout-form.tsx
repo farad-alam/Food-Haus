@@ -12,35 +12,61 @@ import { parsePostcode } from "@/lib/pricing";
 import { useContact } from "@/components/contact-context";
 import { phoneDisplay } from "@/lib/contact-format";
 
-// Checkout (R6.6, R6.9, R6.10, R6.14, R13.7). Everything priced here is a
-// PREVIEW from POST /api/quote; the browser sends only item ids, quantities
-// and details to POST /api/checkout, and the server prices the order again.
+// E-commerce mobile-first checkout (R6.6, R6.9, R6.10, R6.14, R13.7).
+// Every total is previewed via POST /api/quote and recomputed server-side on POST /api/checkout.
 
 type Err = { code: string; message: string; itemId?: string };
 type Zone = { district: string; fee: number; minOrder: number; estimatedMinutes: number };
 type QuoteOut =
-  | { ok: true; open: boolean; closedMessage?: string; closedLabel?: string; lines: { itemId: string; lineTotal: number }[]; subtotal: number; deliveryFee: number; discount: number; total: number; appliedOffer: { name: string } | null; estimatedMinutes: number | null; zone: Zone | null }
-  | { ok: false; open: boolean; closedMessage?: string; closedLabel?: string; errors: Err[]; zone: Zone | null };
+  | {
+      ok: true;
+      open: boolean;
+      cardAvailable?: boolean;
+      closedMessage?: string;
+      closedLabel?: string;
+      lines: { itemId: string; lineTotal: number }[];
+      subtotal: number;
+      deliveryFee: number;
+      discount: number;
+      total: number;
+      appliedOffer: { name: string } | null;
+      estimatedMinutes: number | null;
+      zone: Zone | null;
+    }
+  | {
+      ok: false;
+      open: boolean;
+      cardAvailable?: boolean;
+      closedMessage?: string;
+      closedLabel?: string;
+      errors?: Err[];
+      message?: string;
+      zone: Zone | null;
+    };
 
-const input = "w-full min-h-[48px] rounded-lg border border-line bg-surface-2 px-3 py-2 text-base text-text";
+const input =
+  "mt-1.5 w-full min-h-[48px] rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-base text-text placeholder:text-muted/60 focus:border-brand focus:outline-none";
+const cardCls = "rounded-2xl border border-line bg-surface p-4 sm:p-5";
 const noop = () => () => {};
 const turnstileKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 export function CheckoutForm() {
   const router = useRouter();
   const cancelled = useSearchParams().get("cancelled") === "1";
-  const { lines, note, setQty, setNote } = useBasket();
+  const { lines, note, count, setQty, setNote } = useBasket();
   const contact = useContact();
-  // Server render and first client render see an empty basket; wait for the real one.
   const hydrated = useSyncExternalStore(noop, () => true, () => false);
 
-  const [orderType, setOrderType] = useState<"delivery" | "collection">("collection");
-  const [payment, setPayment] = useState<"card" | "cash">("card");
+  const [orderType, setOrderType] = useState<"delivery" | "collection">("delivery");
+  const [payment, setPayment] = useState<"card" | "cash">("cash");
+  const [cardAvailable, setCardAvailable] = useState<boolean | null>(null);
   const [postcode, setPostcode] = useState("");
   const [form, setForm] = useState({ name: "", phone: "", email: "", address: "" });
   const [promoInput, setPromoInput] = useState("");
   const [promo, setPromo] = useState("");
   const [promoMsg, setPromoMsg] = useState("");
+  const [quoteNetErr, setQuoteNetErr] = useState("");
+  const [quoteRetry, setQuoteRetry] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -51,7 +77,6 @@ export function CheckoutForm() {
   const items = lines.map((l) => ({ itemId: l.id, quantity: l.qty, optionIds: l.optionIds }));
   const pc = orderType === "delivery" ? parsePostcode(postcode) : null;
   const canQuote = items.length > 0 && (orderType === "collection" || pc !== null);
-  // The exact JSON sent to /api/quote, doubling as the cache key for its answer.
   const reqKey = JSON.stringify({ items, orderType, paymentMethod: payment, postcode: pc?.formatted, promoCode: promo || undefined });
   const [quote, setQuote] = useState<{ key: string; out: QuoteOut } | null>(null);
 
@@ -60,38 +85,54 @@ export function CheckoutForm() {
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
+        setQuoteNetErr("");
         const res = await fetch("/api/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: reqKey, signal: ctrl.signal });
         const out = (await res.json()) as QuoteOut;
-        if (!("errors" in out) && !("ok" in out)) return;
+        if (typeof out !== "object" || out === null || !("ok" in out)) {
+          setQuoteNetErr("Could not calculate your total. Please try again.");
+          return;
+        }
+        // Sync card availability from the server; auto-select cash if Stripe isn't configured.
+        if (typeof out.cardAvailable === "boolean") {
+          setCardAvailable((prev) => {
+            if (prev === null && out.cardAvailable) setPayment("card");
+            return out.cardAvailable!;
+          });
+          if (!out.cardAvailable) setPayment("cash");
+        }
         setQuote({ key: reqKey, out });
-        const bad = !out.ok && out.errors.find((e) => e.code.startsWith("PROMO_"));
+        const errs = !out.ok && Array.isArray(out.errors) ? out.errors : [];
+        const bad = errs.find((e) => e.code.startsWith("PROMO_"));
         if (bad) {
           setPromoMsg(bad.message);
-          setPromo(""); // drop the rejected code; the next quote shows the order without it
+          setPromo("");
         }
-      } catch {
-        /* aborted or offline: the previous quote simply stays stale */
+      } catch (err) {
+        if ((err as Error)?.name !== "AbortError") {
+          setQuoteNetErr("Connection issue while updating your total. Tap retry.");
+        }
       }
-    }, 350);
+    }, 300);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [reqKey, canQuote]);
+  }, [reqKey, canQuote, quoteRetry]);
 
   const current = quote && quote.key === reqKey ? quote.out : null;
-  const loading = canQuote && !current;
+  const loading = canQuote && !current && !quoteNetErr;
   const ok = current?.ok ? current : null;
   const zone = current?.zone ?? null;
-  const errors = current && !current.ok ? current.errors.filter((e) => !e.code.startsWith("PROMO_")) : [];
+  const rawErrors = current && !current.ok ? (Array.isArray(current.errors) ? current.errors : current.message ? [{ code: "ERROR", message: current.message }] : []) : [];
+  const errors = rawErrors.filter((e) => !e.code.startsWith("PROMO_"));
+  const badItemIds = new Set(errors.filter((e) => e.itemId).map((e) => e.itemId!));
   const closed = current && !current.open ? (current.closedMessage ?? "We are closed right now.") : null;
-  // The quote returns one priced line per basket line, in the same order.
   const lineTotal = (index: number, qty: number, price: number) => ok?.lines[index]?.lineTotal ?? qty * price;
+  const displaySubtotal = ok ? ok.subtotal : lines.reduce((n, l) => n + l.qty * l.price, 0);
 
   const needsToken = !!turnstileKey && !token;
   const canSubmit = hydrated && ok !== null && !closed && !submitting && !needsToken;
 
-  // R11.8: begin_checkout once, when the first price comes back; promo_applied when an offer starts applying.
   const began = useRef(false);
   const lastPromo = useRef<string | null>(null);
   useEffect(() => {
@@ -106,7 +147,23 @@ export function CheckoutForm() {
   }, [ok]);
 
   const onToken = useCallback((t: string | null) => setToken(t), []);
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const setField = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+    if (fieldErrors[k]) setFieldErrors((fe) => ({ ...fe, [k]: "" }));
+  };
+
+  function switchOrderType(next: "delivery" | "collection") {
+    setOrderType(next);
+    setBanner("");
+    if (next === "collection") {
+      setFieldErrors((fe) => {
+        const copy = { ...fe };
+        delete copy.postcode;
+        delete copy.address;
+        return copy;
+      });
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -122,8 +179,6 @@ export function CheckoutForm() {
       ...(orderType === "delivery" ? { address: form.address, postcode } : {}),
       note: note || undefined,
     };
-    // One idempotency key per distinct order (R13.7): retries and double taps of
-    // the same order reuse it; changing anything creates a fresh one.
     const fp = JSON.stringify([reqKey, details]);
     if (attempt.current?.fp !== fp) attempt.current = { fp, key: crypto.randomUUID() };
 
@@ -143,13 +198,17 @@ export function CheckoutForm() {
       });
       const out = await res.json();
       if (out.ok) {
-        if (out.checkoutUrl) window.location.assign(out.checkoutUrl); // Stripe; keep the button disabled while leaving
+        if (out.checkoutUrl) window.location.assign(out.checkoutUrl);
         else router.push(`/order/${out.token}`);
         return;
       }
       if (out.code === "VALIDATION") {
         setFieldErrors(out.fields ?? {});
-        setBanner("Please check the highlighted details.");
+        setBanner("Please check the highlighted details below.");
+      } else if (out.code === "PAYMENTS_UNAVAILABLE") {
+        setCardAvailable(false);
+        setPayment("cash");
+        setBanner(out.message ?? "Card payment is currently unavailable. Switched to Cash — tap Place order again.");
       } else {
         setBanner(out.message ?? "Something went wrong. Please try again.");
       }
@@ -157,177 +216,370 @@ export function CheckoutForm() {
       setBanner("We couldn’t reach the server. Check your connection and try again.");
     }
     setToken(null);
-    setTsReset((n) => n + 1); // Turnstile tokens are single-use
+    setTsReset((n) => n + 1);
     setSubmitting(false);
   }
 
   if (hydrated && lines.length === 0) {
     return (
-      <div className="text-center">
-        <p className="text-muted">Your basket is empty.</p>
-        <p className="mt-6"><Link href="/menu" className="btn btn-primary">Back to the menu</Link></p>
+      <div className="mx-auto max-w-md rounded-3xl border border-line bg-surface p-8 text-center">
+        <p className="font-display text-3xl">Your cart is empty</p>
+        <p className="mt-2 text-sm text-muted">Add smash burgers, wings, or loaded fries from the menu to place an order.</p>
+        <p className="mt-6">
+          <Link href="/menu" className="btn btn-primary !rounded-full !px-7">
+            Browse the menu
+          </Link>
+        </p>
       </div>
     );
   }
 
   const fieldErr = (k: string) =>
     fieldErrors[k] ? (
-      <p id={`${k}-err`} className="mt-1 text-sm text-red-400">{fieldErrors[k]}</p>
+      <p id={`${k}-err`} className="mt-1 text-xs font-bold text-red-400">
+        {fieldErrors[k]}
+      </p>
     ) : null;
   const aria = (k: string) => ({ "aria-invalid": fieldErrors[k] ? true : undefined, "aria-describedby": fieldErrors[k] ? `${k}-err` : undefined });
 
+  const submitLabel = submitting
+    ? "Placing your order…"
+    : closed
+      ? (current?.closedLabel ?? "Closed")
+      : ok
+        ? payment === "card"
+          ? `Pay ${formatPenceExact(ok.total)}`
+          : `Place order · ${formatPenceExact(ok.total)}`
+        : orderType === "delivery" && !pc
+          ? "Enter postcode to continue"
+          : "Place order";
+
   return (
-    <form onSubmit={submit} className="space-y-8">
+    <form onSubmit={submit} className="space-y-5">
       {cancelled && (
-        <p role="status" className="rounded-lg border border-line bg-surface p-3">
-          Payment cancelled. Your basket is still here, so you can try again.
+        <p role="status" className="rounded-2xl border border-yellow-400/50 bg-yellow-400/10 p-4 text-sm font-bold text-yellow-200">
+          Payment cancelled. Your cart is still saved below so you can try again or switch to cash.
         </p>
       )}
       {closed && (
-        <p role="alert" className="rounded-lg border border-brand p-3 font-bold">{closed}</p>
+        <div role="alert" className="rounded-2xl border-2 border-brand bg-brand/15 p-4">
+          <p className="font-bold text-text">{closed}</p>
+          <p className="mt-1 text-xs text-muted">Your cart stays saved — come back once we&apos;re open or call {phoneDisplay(contact.phone)}.</p>
+        </div>
       )}
 
-      <section aria-labelledby="basket-h">
-        <h2 id="basket-h" className="font-display text-2xl">Your basket</h2>
-        <ul className="mt-2 divide-y divide-line border-y border-line">
-          {lines.map((l, i) => {
-            const label = l.optionNames.length ? `${l.name} (${l.optionNames.join(", ")})` : l.name;
-            return (
-            <li key={l.key} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className="truncate font-bold">{l.name}</p>
-                {l.optionNames.length > 0 && <p className="text-sm">{l.optionNames.join(", ")}</p>}
-                <p className="text-sm text-muted">{formatPenceExact(lineTotal(i, l.qty, l.price))}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1" role="group" aria-label={`Quantity of ${label}`}>
-                <button type="button" className="btn btn-ghost !min-h-[44px] !min-w-[44px] !px-0" onClick={() => setQty(l.key, l.qty - 1)} aria-label={l.qty === 1 ? `Remove ${label}` : `One fewer ${label}`}>
-                  {l.qty === 1 ? "✕" : "−"}
-                </button>
-                <span className="w-8 text-center" aria-live="polite">{l.qty}</span>
-                <button type="button" className="btn btn-ghost !min-h-[44px] !min-w-[44px] !px-0" onClick={() => setQty(l.key, l.qty + 1)} aria-label={`One more ${label}`}>+</button>
-              </div>
-            </li>
-            );
-          })}
-        </ul>
-      </section>
+      <div className="grid items-start gap-5 lg:grid-cols-12">
+        {/* LEFT COLUMN — Customer Flow */}
+        <div className="space-y-5 lg:col-span-7">
+          {/* 1. Delivery or Collection */}
+          <fieldset className={cardCls}>
+            <legend className="font-display text-2xl">1. Delivery or Collection</legend>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              {(
+                [
+                  ["delivery", "Delivery", "Straight to your door"],
+                  ["collection", "Collection", "Ready to pick up"],
+                ] as const
+              ).map(([val, title, sub]) => {
+                const active = orderType === val;
+                return (
+                  <label
+                    key={val}
+                    className={`flex min-h-[68px] cursor-pointer flex-col justify-center rounded-2xl border-2 px-4 py-3 transition ${
+                      active ? "border-brand bg-brand/15 text-text" : "border-line bg-ink/40 text-muted hover:border-brand/50"
+                    }`}
+                  >
+                    <input type="radio" name="orderType" value={val} checked={active} onChange={() => switchOrderType(val)} className="sr-only" />
+                    <span className={`text-base font-extrabold ${active ? "text-brand" : "text-text"}`}>{title}</span>
+                    <span className="text-xs text-muted">{sub}</span>
+                  </label>
+                );
+              })}
+            </div>
 
-      <fieldset>
-        <legend className="font-display text-2xl">Delivery or collection</legend>
-        <div className="mt-2 grid grid-cols-2 gap-3">
-          {(["collection", "delivery"] as const).map((t) => (
-            <label key={t} className={`flex min-h-[48px] cursor-pointer items-center justify-center rounded-lg border px-3 font-bold ${orderType === t ? "border-brand bg-surface text-brand" : "border-line"}`}>
-              <input type="radio" name="orderType" value={t} checked={orderType === t} onChange={() => setOrderType(t)} className="sr-only" />
-              {t === "delivery" ? "Delivery" : "Collection"}
-            </label>
-          ))}
+            {orderType === "collection" ? (
+              <p className="mt-3 rounded-xl bg-ink/50 px-3.5 py-2.5 text-sm text-muted">
+                Collect from <strong className="text-text">{contact.street}, {contact.locality} {contact.postcode}</strong>.
+              </p>
+            ) : (
+              <div className="mt-4">
+                <label htmlFor="postcode" className="block text-sm font-bold">
+                  Delivery Postcode
+                </label>
+                <input
+                  id="postcode"
+                  name="postcode"
+                  className={`${input} uppercase`}
+                  placeholder="e.g. LU4 8NU"
+                  autoComplete="postal-code"
+                  autoCapitalize="characters"
+                  value={postcode}
+                  onChange={(e) => {
+                    setPostcode(e.target.value);
+                    if (fieldErrors.postcode) setFieldErrors((fe) => ({ ...fe, postcode: "" }));
+                  }}
+                  required
+                  {...aria("postcode")}
+                />
+                {fieldErr("postcode")}
+                {zone && (
+                  <p className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300" role="status">
+                    <span>✓ We deliver to {zone.district}</span>
+                    <span>· {formatPenceExact(zone.fee)} fee</span>
+                    <span>· Min {formatPenceExact(zone.minOrder)}</span>
+                    <span>· ~{zone.estimatedMinutes} min</span>
+                  </p>
+                )}
+                {postcode.trim() !== "" && !pc && (
+                  <p className="mt-1.5 text-xs text-muted">Enter a full UK postcode, for example LU4 8NU.</p>
+                )}
+              </div>
+            )}
+          </fieldset>
+
+          {/* 2. Customer Details */}
+          <section aria-labelledby="details-h" className={cardCls}>
+            <h2 id="details-h" className="font-display text-2xl">2. Your Details</h2>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label htmlFor="name" className="block text-sm font-bold">Full name</label>
+                <input id="name" name="name" className={input} placeholder="Your name" autoComplete="name" value={form.name} onChange={setField("name")} required maxLength={80} {...aria("name")} />
+                {fieldErr("name")}
+              </div>
+              <div>
+                <label htmlFor="phone" className="block text-sm font-bold">UK mobile number</label>
+                <input id="phone" name="phone" type="tel" inputMode="tel" className={input} placeholder="07123 456789" autoComplete="tel" value={form.phone} onChange={setField("phone")} required {...aria("phone")} />
+                {fieldErr("phone")}
+              </div>
+              <div>
+                <label htmlFor="email" className="block text-sm font-bold">Email address</label>
+                <input id="email" name="email" type="email" inputMode="email" className={input} placeholder="you@example.com" autoComplete="email" value={form.email} onChange={setField("email")} required {...aria("email")} />
+                {fieldErr("email")}
+              </div>
+              {orderType === "delivery" && (
+                <div className="sm:col-span-2">
+                  <label htmlFor="address" className="block text-sm font-bold">Street address &amp; house number</label>
+                  <input id="address" name="address" className={input} placeholder="e.g. 42 Selbourne Road" autoComplete="street-address" value={form.address} onChange={setField("address")} required maxLength={200} {...aria("address")} />
+                  {fieldErr("address")}
+                </div>
+              )}
+              <div className="sm:col-span-2">
+                <label htmlFor="note" className="block text-sm font-bold">Note for the kitchen (optional)</label>
+                <input id="note" name="note" className={input} placeholder="Allergies, doorbell note, sauce requests…" value={note} maxLength={MAX_NOTE} onChange={(e) => setNote(e.target.value)} {...aria("note")} />
+                <p className="mt-1.5 text-xs text-muted">
+                  Allergies or intolerances? Note them here, check our <Link href="/allergens" className="text-brand underline">allergen info</Link>, or call {phoneDisplay(contact.phone)}.
+                </p>
+                {fieldErr("note")}
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Payment Method */}
+          <fieldset className={cardCls}>
+            <legend className="font-display text-2xl">3. Payment Method</legend>
+            <div className="mt-3 space-y-2.5">
+              <label
+                className={`flex min-h-[60px] items-center gap-3.5 rounded-2xl border-2 px-4 py-3 transition ${
+                  payment === "cash" ? "border-brand bg-brand/15" : "border-line bg-ink/40 hover:border-brand/50 cursor-pointer"
+                }`}
+              >
+                <input type="radio" name="payment" value="cash" className="h-5 w-5 accent-[var(--brand)]" checked={payment === "cash"} onChange={() => setPayment("cash")} />
+                <span className="min-w-0 flex-1">
+                  <strong className="block text-base">Cash on {orderType === "delivery" ? "delivery" : "collection"}</strong>
+                  <span className="block text-xs text-muted">Pay in cash when your order arrives or when you pick up.</span>
+                </span>
+              </label>
+
+              <label
+                className={`flex min-h-[60px] items-center gap-3.5 rounded-2xl border-2 px-4 py-3 transition ${
+                  cardAvailable === false
+                    ? "cursor-not-allowed border-line bg-ink/20 opacity-55"
+                    : payment === "card"
+                      ? "border-brand bg-brand/15"
+                      : "cursor-pointer border-line bg-ink/40 hover:border-brand/50"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="payment"
+                  value="card"
+                  disabled={cardAvailable === false}
+                  className="h-5 w-5 accent-[var(--brand)]"
+                  checked={payment === "card"}
+                  onChange={() => setPayment("card")}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <strong className="text-base">Pay online (Card / Apple Pay / Google Pay)</strong>
+                    {cardAvailable === false && (
+                      <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted">
+                        Temporarily unavailable
+                      </span>
+                    )}
+                  </span>
+                  <span className="block text-xs text-muted">
+                    {cardAvailable === false ? "Please use Cash on delivery/collection for now." : "Secure checkout powered by Stripe."}
+                  </span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
         </div>
-        {orderType === "collection" && <p className="mt-2 text-sm text-muted">Collect from {contact.street}, {contact.postcode}.</p>}
-        {orderType === "delivery" && (
-          <div className="mt-3">
-            <label htmlFor="postcode" className="font-bold">Postcode</label>
-            <input id="postcode" name="postcode" className={input} autoComplete="postal-code" autoCapitalize="characters" value={postcode} onChange={(e) => setPostcode(e.target.value)} required {...aria("postcode")} />
-            {fieldErr("postcode")}
-            {zone && (
-              <p className="mt-2 text-sm" role="status">
-                Delivery {formatPenceExact(zone.fee)} · minimum order {formatPenceExact(zone.minOrder)} · about {zone.estimatedMinutes} minutes
+
+        {/* RIGHT COLUMN — Sticky E-Commerce Order Summary */}
+        <aside className="space-y-4 lg:sticky lg:top-20 lg:col-span-5">
+          <div className={cardCls}>
+            <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+              <h2 id="basket-h" className="font-display text-2xl">
+                Order Summary <span className="text-brand">({count})</span>
+              </h2>
+              <Link href="/menu" className="text-xs font-bold text-brand no-underline hover:underline">
+                + Add items
+              </Link>
+            </div>
+
+            <ul className="divide-y divide-line">
+              {lines.map((l, i) => {
+                const label = l.optionNames.length ? `${l.name} (${l.optionNames.join(", ")})` : l.name;
+                const isBad = badItemIds.has(l.id);
+                return (
+                  <li key={l.key} className={`flex items-center justify-between gap-2.5 py-3 ${isBad ? "rounded-xl bg-red-500/10 px-2" : ""}`}>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold leading-snug text-text">{l.name}</p>
+                      {l.optionNames.length > 0 && <p className="text-xs text-brand">{l.optionNames.join(", ")}</p>}
+                      <p className="mt-0.5 text-xs font-bold text-muted">{formatPenceExact(lineTotal(i, l.qty, l.price))}</p>
+                      {isBad && <p className="mt-0.5 text-[11px] font-bold text-red-400">Unavailable — tap ✕ to remove</p>}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-ink p-0.5" role="group" aria-label={`Quantity of ${label}`}>
+                      <button
+                        type="button"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-text hover:bg-surface-2"
+                        onClick={() => setQty(l.key, l.qty - 1)}
+                        aria-label={l.qty === 1 ? `Remove ${label}` : `One fewer ${label}`}
+                      >
+                        {l.qty === 1 ? "✕" : "−"}
+                      </button>
+                      <span className="w-6 text-center text-xs font-extrabold" aria-live="polite">{l.qty}</span>
+                      <button
+                        type="button"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand text-xs font-extrabold text-black hover:bg-brand-dark"
+                        onClick={() => setQty(l.key, l.qty + 1)}
+                        aria-label={`One more ${label}`}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Promo code */}
+            <div className="mt-3 border-t border-line pt-3">
+              <div className="flex gap-2">
+                <input
+                  aria-label="Promo code"
+                  name="promo"
+                  placeholder="Promo code"
+                  className="min-h-[44px] flex-1 rounded-xl border border-line bg-surface-2 px-3 text-sm uppercase text-text placeholder:normal-case placeholder:text-muted/60 focus:border-brand focus:outline-none"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  value={promoInput}
+                  onChange={(e) => {
+                    setPromoInput(e.target.value);
+                    setPromoMsg("");
+                  }}
+                  maxLength={40}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost !min-h-[44px] shrink-0 !rounded-xl !px-4 text-sm"
+                  disabled={!promoInput.trim()}
+                  onClick={() => {
+                    setPromo(promoInput.trim());
+                    setPromoMsg("");
+                  }}
+                >
+                  Apply
+                </button>
+              </div>
+              <p className="mt-1.5 min-h-4 text-xs font-bold" role="status">
+                {promoMsg ? (
+                  <span className="text-red-400">{promoMsg}</span>
+                ) : ok?.appliedOffer ? (
+                  <span className="text-emerald-400">✓ Offer applied: {ok.appliedOffer.name}</span>
+                ) : null}
+              </p>
+            </div>
+
+            {/* Totals & errors */}
+            <section aria-labelledby="total-h" aria-live="polite" className="mt-3 border-t border-line pt-3">
+              <h2 id="total-h" className="sr-only">Order total</h2>
+              {quoteNetErr && (
+                <div role="alert" className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs font-bold text-red-300">
+                  <span>{quoteNetErr}</span>
+                  <button type="button" onClick={() => setQuoteRetry((n) => n + 1)} className="rounded-lg bg-red-500 px-2.5 py-1 text-white">
+                    Retry
+                  </button>
+                </div>
+              )}
+              {errors.length > 0 && (
+                <ul role="alert" className="mb-3 space-y-1 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs font-bold text-red-300">
+                  {errors.map((e, n) => <li key={n}>• {e.message}</li>)}
+                </ul>
+              )}
+
+              <dl className="space-y-1.5 text-sm">
+                <div className="flex justify-between text-muted">
+                  <dt>Subtotal</dt>
+                  <dd className="font-bold text-text">{formatPenceExact(displaySubtotal)}</dd>
+                </div>
+                {orderType === "delivery" && (
+                  <div className="flex justify-between text-muted">
+                    <dt>Delivery</dt>
+                    <dd className="font-bold text-text">{ok ? formatPenceExact(ok.deliveryFee) : zone ? formatPenceExact(zone.fee) : "Enter postcode"}</dd>
+                  </div>
+                )}
+                {ok && ok.discount > 0 && (
+                  <div className="flex justify-between text-emerald-400">
+                    <dt>Discount{ok.appliedOffer ? ` (${ok.appliedOffer.name})` : ""}</dt>
+                    <dd className="font-bold">−{formatPenceExact(ok.discount)}</dd>
+                  </div>
+                )}
+                <div className="flex items-baseline justify-between border-t border-line pt-2.5 text-lg font-extrabold">
+                  <dt>Total</dt>
+                  <dd className="font-display text-2xl text-brand">
+                    {ok ? formatPenceExact(ok.total) : loading ? "Calculating…" : formatPenceExact(displaySubtotal)}
+                  </dd>
+                </div>
+              </dl>
+              {ok?.estimatedMinutes && (
+                <p className="mt-1.5 text-xs text-muted">Estimated {orderType === "delivery" ? "delivery" : "ready"} in ~{ok.estimatedMinutes} minutes</p>
+              )}
+            </section>
+
+            {turnstileKey && <div className="mt-4"><Turnstile siteKey={turnstileKey} onToken={onToken} resetKey={tsReset} /></div>}
+
+            {banner && (
+              <p role="alert" className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs font-bold text-red-300">
+                {banner}
               </p>
             )}
-            {postcode.trim() !== "" && !pc && <p className="mt-2 text-sm text-muted">Enter a full UK postcode, for example LU4 8NU.</p>}
+
+            <button
+              type="submit"
+              className="btn btn-primary mt-4 !min-h-[54px] w-full !rounded-2xl text-base shadow-[0_10px_28px_rgba(244,123,32,0.3)] disabled:opacity-50"
+              disabled={!canSubmit}
+            >
+              {submitLabel}
+            </button>
+            <p className="mt-3 text-center text-[11px] text-muted">
+              By placing an order you agree to our <Link href="/terms" className="underline">terms</Link> and{" "}
+              <Link href="/privacy" className="underline">privacy policy</Link>.
+            </p>
           </div>
-        )}
-      </fieldset>
-
-      <section aria-labelledby="details-h" className="space-y-4">
-        <h2 id="details-h" className="font-display text-2xl">Your details</h2>
-        <div>
-          <label htmlFor="name" className="font-bold">Name</label>
-          <input id="name" name="name" className={input} autoComplete="name" value={form.name} onChange={set("name")} required maxLength={80} {...aria("name")} />
-          {fieldErr("name")}
-        </div>
-        <div>
-          <label htmlFor="phone" className="font-bold">UK mobile number</label>
-          <input id="phone" name="phone" type="tel" inputMode="tel" className={input} autoComplete="tel" value={form.phone} onChange={set("phone")} required {...aria("phone")} />
-          {fieldErr("phone")}
-        </div>
-        <div>
-          <label htmlFor="email" className="font-bold">Email</label>
-          <input id="email" name="email" type="email" inputMode="email" className={input} autoComplete="email" value={form.email} onChange={set("email")} required {...aria("email")} />
-          <p className="mt-1 text-sm text-muted">We email your order confirmation here.</p>
-          {fieldErr("email")}
-        </div>
-        {orderType === "delivery" && (
-          <div>
-            <label htmlFor="address" className="font-bold">Delivery address</label>
-            <input id="address" name="address" className={input} autoComplete="street-address" value={form.address} onChange={set("address")} required maxLength={200} {...aria("address")} />
-            {fieldErr("address")}
-          </div>
-        )}
-        <div>
-          <label htmlFor="note" className="font-bold">Note for the kitchen (optional)</label>
-          <input id="note" name="note" className={input} value={note} maxLength={MAX_NOTE} onChange={(e) => setNote(e.target.value)} {...aria("note")} />
-          <p className="mt-1 text-sm text-muted">
-            Allergies or intolerances? Tell us here and check the <Link href="/allergens" className="underline">allergen information</Link>; call {phoneDisplay(contact.phone)} if you are unsure.
-          </p>
-          {fieldErr("note")}
-        </div>
-      </section>
-
-      <section aria-labelledby="promo-h">
-        <h2 id="promo-h" className="font-display text-2xl">Promo code</h2>
-        <div className="mt-2 flex gap-2">
-          <input aria-label="Promo code" name="promo" className={`${input} uppercase`} autoComplete="off" autoCapitalize="characters" value={promoInput} onChange={(e) => { setPromoInput(e.target.value); setPromoMsg(""); }} maxLength={40} />
-          <button type="button" className="btn btn-ghost shrink-0" disabled={!promoInput.trim()} onClick={() => { setPromo(promoInput.trim()); setPromoMsg(""); }}>Apply</button>
-        </div>
-        <p className="mt-1 min-h-5 text-sm" role="status">
-          {promoMsg ? <span className="text-red-400">{promoMsg}</span> : ok?.appliedOffer ? <span className="text-green-400">Offer applied: {ok.appliedOffer.name}</span> : null}
-        </p>
-      </section>
-
-      <fieldset>
-        <legend className="font-display text-2xl">Payment</legend>
-        <div className="mt-2 space-y-2">
-          <label className={`flex min-h-[48px] cursor-pointer items-center gap-3 rounded-lg border px-3 ${payment === "card" ? "border-brand bg-surface" : "border-line"}`}>
-            <input type="radio" name="payment" value="card" checked={payment === "card"} onChange={() => setPayment("card")} />
-            <span><strong>Pay online</strong><span className="block text-sm text-muted">Card, Apple Pay, Google Pay or bank payment through Stripe</span></span>
-          </label>
-          <label className={`flex min-h-[48px] cursor-pointer items-center gap-3 rounded-lg border px-3 ${payment === "cash" ? "border-brand bg-surface" : "border-line"}`}>
-            <input type="radio" name="payment" value="cash" checked={payment === "cash"} onChange={() => setPayment("cash")} />
-            <span><strong>Cash on {orderType === "delivery" ? "delivery" : "collection"}</strong></span>
-          </label>
-        </div>
-      </fieldset>
-
-      <section aria-labelledby="total-h" aria-live="polite">
-        <h2 id="total-h" className="sr-only">Order total</h2>
-        {errors.length > 0 && (
-          <ul role="alert" className="mb-3 space-y-1 rounded-lg border border-red-400 p-3 text-red-400">
-            {errors.map((e, n) => <li key={n}>{e.message}</li>)}
-          </ul>
-        )}
-        {!canQuote && orderType === "delivery" && <p className="text-muted">Enter your postcode to see delivery cost and your total.</p>}
-        {loading && canQuote && <p className="text-muted">Working out your total…</p>}
-        {ok && (
-          <dl className="space-y-1">
-            <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatPenceExact(ok.subtotal)}</dd></div>
-            {ok.deliveryFee > 0 && <div className="flex justify-between"><dt>Delivery</dt><dd>{formatPenceExact(ok.deliveryFee)}</dd></div>}
-            {ok.discount > 0 && <div className="flex justify-between"><dt>Offer</dt><dd>-{formatPenceExact(ok.discount)}</dd></div>}
-            <div className="flex justify-between text-xl font-bold"><dt>Total</dt><dd>{formatPenceExact(ok.total)}</dd></div>
-            {ok.estimatedMinutes && <p className="text-sm text-muted">Estimated {ok.estimatedMinutes} minutes</p>}
-          </dl>
-        )}
-      </section>
-
-      {turnstileKey && <Turnstile siteKey={turnstileKey} onToken={onToken} resetKey={tsReset} />}
-
-      {banner && <p role="alert" className="rounded-lg border border-red-400 p-3 text-red-400">{banner}</p>}
-
-      <button type="submit" className="btn btn-primary w-full" disabled={!canSubmit}>
-        {submitting ? "Placing your order…" : closed ? (current?.closedLabel ?? "Closed") : ok ? (payment === "card" ? `Pay ${formatPenceExact(ok.total)}` : `Place order · ${formatPenceExact(ok.total)}`) : "Place order"}
-      </button>
-      <p className="text-center text-sm text-muted">
-        By ordering you agree to our <Link href="/terms" className="underline">terms</Link> and <Link href="/privacy" className="underline">privacy policy</Link>.
-      </p>
+        </aside>
+      </div>
     </form>
   );
 }
