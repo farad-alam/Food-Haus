@@ -49,11 +49,11 @@ export async function HeroStatus() {
   const now = new Date();
   const state = shopState(await getSchedule(), now);
   return state.open ? (
-    <p className="flex items-center gap-2 text-sm font-bold text-green-400" data-testid="hero-status" data-open="true">
+    <p className="flex items-center gap-2 text-sm font-bold text-emerald-700" data-testid="hero-status" data-open="true">
       <span aria-hidden="true">●</span>
       <span>Open now{state.closesAt ? `, taking orders until ${formatClock(londonParts(state.closesAt).minutes)}` : ""}</span>
     </p>
   ) : (
-    <p className="text-sm font-bold text-brand" data-testid="hero-status" data-open="false">{closedMessage(state, now)}</p>
+    <p className="text-sm font-bold text-[#9e1b16]" data-testid="hero-status" data-open="false">{closedMessage(state, now)}</p>
   );
 }

@@ -28,7 +28,7 @@ export function PostcodeCheck({ zones }: { zones: ZoneFact[] }) {
   return (
     <form onSubmit={check} noValidate>
       <label htmlFor="home-postcode" className="sr-only">Your postcode</label>
-      <div className="mt-2 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2 sm:flex-nowrap">
         <input
           id="home-postcode"
           type="text"
@@ -37,11 +37,20 @@ export function PostcodeCheck({ zones }: { zones: ZoneFact[] }) {
           maxLength={9}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-line bg-ink px-3 uppercase text-text"
+          className="min-h-[44px] min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-4 uppercase text-ink placeholder:text-neutral-500"
         />
-        <button type="submit" className="btn btn-primary">Check</button>
+        <button type="submit" className="btn !rounded-full border-ink bg-ink !px-6 text-white hover:bg-black">Check</button>
       </div>
-      <p role="status" className={`mt-2 min-h-[1.5rem] font-bold ${result ? (result.ok ? "text-ok" : "text-bad") : ""}`}>{result?.text}</p>
+      <p
+        role="status"
+        className={`mt-2.5 min-h-[1.75rem] font-bold ${
+          result
+            ? `inline-block rounded-lg px-3 py-1 text-sm ${result.ok ? "bg-ink text-[#6fe0a5]" : "bg-ink text-[#ff9b92]"}`
+            : ""
+        }`}
+      >
+        {result?.text}
+      </p>
     </form>
   );
 }

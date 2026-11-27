@@ -81,9 +81,9 @@ export default async function Home() {
     ["I have an allergy. What should I do?", `Please tell us about any allergy or intolerance before you order. Call ${phoneDisplay(contact.phone)} and we will talk you through the menu, and see our allergen information page.`],
   ];
 
-  const tile = "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-surface-2 px-3.5 py-3";
-  const tileLabel = "block text-[11px] uppercase tracking-widest text-muted";
-  const h2 = "font-display text-4xl uppercase leading-none sm:text-5xl";
+  const tile = "flex min-w-0 items-center gap-3.5 px-4 py-4 md:flex-col md:items-center md:text-center md:gap-2.5 md:px-4 md:py-5";
+  const tileLabel = "block text-[11px] font-bold uppercase tracking-widest text-neutral-600";
+  const h2 = "font-display text-4xl uppercase leading-none text-ink sm:text-5xl";
 
   return (
     <main className="bg-ink">
@@ -190,66 +190,92 @@ export default async function Home() {
         </Suspense>
       </section>
 
-      {/* ---- AT A GLANCE (real status, zones and contact) ------------------------------------------------ */}
-      <section aria-label="At a glance" className="border-y border-line bg-surface">
-        <ul className="mx-auto flex max-w-6xl snap-x gap-3 overflow-x-auto px-4 py-4 md:grid md:grid-cols-5 md:overflow-visible">
-          <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
-            <MiniIcon kind="menu" className="h-6 w-6 shrink-0 text-amber" />
+      {/* ---- AT A GLANCE (warm cream editorial strip inspired by reference feature bar) ------------------- */}
+      <section aria-label="At a glance" className="border-b border-ink/10 bg-[#fbf4ea] text-ink">
+        <ul className="mx-auto flex max-w-6xl snap-x gap-3 overflow-x-auto px-4 py-4 md:grid md:grid-cols-5 md:gap-0 md:divide-x md:divide-ink/10 md:overflow-visible md:py-5">
+          <li className={`${tile} w-[76%] shrink-0 snap-start rounded-2xl border border-ink/10 bg-white md:w-auto md:rounded-none md:border-0 md:bg-transparent`}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ink/10 bg-white text-[#9e1b16] shadow-xs">
+              <MiniIcon kind="menu" className="h-5 w-5" />
+            </span>
             <div className="min-w-0">
               <small className={tileLabel}>Today</small>
               {/* R5.1: open or closed with the next opening time; the row has a fixed height so streaming in shifts nothing (R10.8) */}
-              <div className="min-h-[2.5rem] text-sm font-bold leading-tight">
+              <div className="mt-0.5 min-h-[2.25rem] text-sm font-bold leading-tight">
                 <Suspense fallback={null}>
                   <HeroStatus />
                 </Suspense>
               </div>
             </div>
           </li>
-          <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
-            <MiniIcon kind="scooter" className="h-6 w-6 shrink-0 text-amber" />
-            <div><small className={tileLabel}>Ways to order</small><b className="block text-sm leading-tight">Delivery or collection</b></div>
+          <li className={`${tile} w-[76%] shrink-0 snap-start rounded-2xl border border-ink/10 bg-white md:w-auto md:rounded-none md:border-0 md:bg-transparent`}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ink/10 bg-white text-[#9e1b16] shadow-xs">
+              <MiniIcon kind="scooter" className="h-5 w-5" />
+            </span>
+            <div><small className={tileLabel}>Ways to order</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">Delivery or collection</b></div>
           </li>
-          <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
-            <MiniIcon kind="pay" className="h-6 w-6 shrink-0 text-amber" />
-            <div><small className={tileLabel}>{minOrder ? "Minimum delivery order" : "Pay your way"}</small><b className="block text-sm leading-tight">{minOrder ?? "Card or cash"}</b></div>
+          <li className={`${tile} w-[76%] shrink-0 snap-start rounded-2xl border border-ink/10 bg-white md:w-auto md:rounded-none md:border-0 md:bg-transparent`}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ink/10 bg-white text-[#9e1b16] shadow-xs">
+              <MiniIcon kind="pay" className="h-5 w-5" />
+            </span>
+            <div><small className={tileLabel}>{minOrder ? "Minimum delivery order" : "Pay your way"}</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{minOrder ?? "Card or cash"}</b></div>
           </li>
           {deliveryTime && (
-            <li className={`${tile} w-[78%] shrink-0 snap-start md:w-auto`}>
-              <MiniIcon kind="scooter" className="h-6 w-6 shrink-0 text-amber" />
-              <div><small className={tileLabel}>Delivery time</small><b className="block text-sm leading-tight">{deliveryTime}</b></div>
+            <li className={`${tile} w-[76%] shrink-0 snap-start rounded-2xl border border-ink/10 bg-white md:w-auto md:rounded-none md:border-0 md:bg-transparent`}>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ink/10 bg-white text-[#9e1b16] shadow-xs">
+                <MiniIcon kind="scooter" className="h-5 w-5" />
+              </span>
+              <div><small className={tileLabel}>Delivery time</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{deliveryTime}</b></div>
             </li>
           )}
-          <li className="w-[78%] shrink-0 snap-start md:w-auto">
-            <a href={telHref(contact.phone)} className={`${tile} h-full hover:border-brand`} data-event="click_call">
-              <MiniIcon kind="menu" className="h-6 w-6 shrink-0 text-amber" />
-              <div><small className={tileLabel}>Tap to call</small><b className="block text-sm leading-tight">{phoneDisplay(contact.phone)}</b></div>
+          <li className="w-[76%] shrink-0 snap-start md:w-auto">
+            <a href={telHref(contact.phone)} className={`${tile} h-full rounded-2xl border border-ink/10 bg-white transition hover:bg-white/80 md:rounded-none md:border-0 md:bg-transparent md:hover:bg-white/60`} data-event="click_call">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ink/10 bg-white text-[#9e1b16] shadow-xs">
+                <MiniIcon kind="menu" className="h-5 w-5" />
+              </span>
+              <div><small className={tileLabel}>Tap to call</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{phoneDisplay(contact.phone)}</b></div>
             </a>
           </li>
         </ul>
       </section>
 
-      {/* ---- CATEGORIES ---------------------------------------------------------------------------------- */}
-      <section id="categories" aria-labelledby="categories-h">
-        <div className="mx-auto max-w-6xl px-4 py-12">
-          <h2 id="categories-h" className={h2}>Choose your <span className="text-brand">favourite</span></h2>
-          <ul className="mt-6 flex gap-5 overflow-x-auto pb-3 sm:grid sm:grid-cols-4 sm:overflow-visible lg:grid-cols-7">
-            {menu.categories.map((cat) => {
+      {/* ---- CATEGORIES (white segmented divider strip with signature crimson featured tile) ------------- */}
+      <section id="categories" aria-labelledby="categories-h" className="border-b border-ink/10 bg-white text-ink">
+        <div className="mx-auto max-w-6xl px-4 pt-12 pb-6 text-center">
+          <h2 id="categories-h" className={h2}>Choose your <span className="text-[#9e1b16]">favourite</span></h2>
+        </div>
+        <div className="border-t border-ink/10">
+          <ul className="mx-auto flex max-w-6xl gap-3 overflow-x-auto px-4 py-5 sm:grid sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-ink/10 sm:overflow-visible sm:px-0 sm:py-0 lg:grid-cols-7">
+            {menu.categories.map((cat, idx) => {
               const img = photoCloud ? home.categories[cat.slug] : undefined;
               const fallback = HOME_DEFAULTS.categories[cat.slug];
+              const featured = idx === 0;
               return (
-                <li key={cat.slug} className="w-28 shrink-0 text-center sm:w-auto">
-                  <Link href={`/menu#${cat.slug}`} className="group block no-underline">
-                    <span className="mx-auto block h-24 w-24 overflow-hidden rounded-full border-[3px] border-line bg-ink transition group-hover:border-brand motion-safe:group-hover:-translate-y-1 sm:h-28 sm:w-28">
+                <li
+                  key={cat.slug}
+                  className={`w-32 shrink-0 rounded-2xl border sm:w-auto sm:rounded-none sm:border-0 ${
+                    featured
+                      ? "border-[#9e1b16] bg-[#9e1b16] text-white"
+                      : "border-ink/10 bg-white text-ink transition-colors hover:bg-[#fbf4ea]"
+                  }`}
+                >
+                  <Link href={`/menu#${cat.slug}`} className="group flex h-full flex-col items-center justify-between gap-3 px-3 py-5 text-center no-underline sm:py-7">
+                    <span
+                      className={`block h-20 w-20 overflow-hidden rounded-full transition motion-safe:group-hover:-translate-y-1 sm:h-24 sm:w-24 ${
+                        featured ? "ring-2 ring-white/40" : "border border-ink/10 bg-[#fbf4ea]"
+                      }`}
+                    >
                       {img ? (
                         // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
                         <img src={photoUrl(photoCloud, img, 400)} alt="" width={200} height={150} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       ) : fallback ? (
                         <FoodPicture image={fallback} sizes="112px" imgClassName="h-full w-full object-cover" />
                       ) : (
-                        <CategoryArt slug={cat.slug} className="h-full w-full bg-surface-2 p-2" />
+                        <CategoryArt slug={cat.slug} className="h-full w-full bg-[#fbf4ea] p-2" />
                       )}
                     </span>
-                    <span className="mt-2 block text-[13px] font-bold uppercase tracking-wider text-text">{cat.name}</span>
+                    <span className={`block text-[12.5px] font-extrabold uppercase tracking-wider ${featured ? "text-white" : "text-ink"}`}>
+                      {cat.name}
+                    </span>
                   </Link>
                 </li>
               );
@@ -258,10 +284,16 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ---- OFFERS (live) --------------------------------------------------------------------------------- */}
-      <section aria-labelledby="offers-h">
-        <div className="mx-auto max-w-6xl px-4 pb-12">
-          <h2 id="offers-h" className={h2}>Hot <span className="text-brand">offers</span></h2>
+      {/* ---- OFFERS (warm cream canvas with subtle watermark header + crisp white cards) -------------------- */}
+      <section aria-labelledby="offers-h" className="relative overflow-hidden bg-[#fbf4ea] text-ink">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none overflow-hidden whitespace-nowrap pt-6 text-center font-display text-5xl uppercase tracking-widest text-ink/[0.045] sm:text-7xl"
+        >
+          HOT OFFERS • HOT OFFERS • HOT OFFERS
+        </div>
+        <div className="relative mx-auto -mt-4 max-w-6xl px-4 pb-12 sm:-mt-6">
+          <h2 id="offers-h" className={h2}>Hot <span className="text-[#9e1b16]">offers</span></h2>
           <div className="mt-6 min-h-[11rem]">
             <Suspense fallback={null}>
               <HomeOfferCards />
@@ -270,57 +302,74 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ---- POPULAR ---------------------------------------------------------------------------------------- */}
-      <section aria-labelledby="popular">
-        <div className="mx-auto max-w-6xl px-4 pb-12">
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 id="popular" className={h2}>Most <span className="text-brand">popular</span></h2>
-            <Link href="/menu" className="font-bold text-amber hover:underline">View full menu →</Link>
+      {/* ---- POPULAR (flame-orange showcase band with elevated pure-white 2-column menu board card) --------- */}
+      <section aria-labelledby="popular" className="bg-[#fbf4ea] pb-12 text-ink">
+        <div className="mx-auto max-w-6xl px-4">
+          <div className="rounded-3xl bg-gradient-to-br from-[#ff9e2c] to-[#f47b20] p-5 shadow-xl sm:p-9">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="popular" className="font-display text-4xl uppercase leading-none text-ink sm:text-5xl">
+                Most popular
+              </h2>
+              <Link
+                href="/menu"
+                className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-5 py-2 text-sm font-bold text-white transition hover:bg-black"
+              >
+                View full menu →
+              </Link>
+            </div>
+
+            <div className="mt-6 rounded-2xl bg-white p-4 shadow-lg sm:rounded-3xl sm:p-7">
+              <ul className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+                {menu.popular.map((item) => {
+                  const slug = slugOf.get(item.category) ?? "";
+                  return (
+                    <li key={item.id} className="flex min-w-0 gap-3.5 border-b border-dashed border-ink/10 pb-5 last:border-b-0 last:pb-0 md:[&:nth-last-child(-n+2)]:border-b-0 md:[&:nth-last-child(-n+2)]:pb-0">
+                      {photoCloud && item.photo ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
+                        <img src={photoUrl(photoCloud, item.photo.key, 400)} srcSet={photoSrcSet(photoCloud, item.photo.key)} sizes="112px" alt={item.photo.alt} width={112} height={112} loading="lazy" decoding="async" className="h-24 w-24 shrink-0 rounded-2xl bg-[#fbf4ea] object-cover sm:h-28 sm:w-28" />
+                      ) : (
+                        <div aria-hidden="true" className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#9e1b16] to-crimson-2 sm:h-28 sm:w-28">
+                          <CategoryArt slug={slug} className="h-14 w-14 -rotate-6 sm:h-16 sm:w-16" />
+                        </div>
+                      )}
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h3 className="text-base font-extrabold leading-tight text-ink">{item.name}</h3>
+                          <span className="whitespace-nowrap text-base font-extrabold text-[#9e1b16]">{formatPence(item.price)}</span>
+                        </div>
+                        <p className="line-clamp-2 text-[13.5px] leading-snug text-neutral-600">{item.description}</p>
+                        {item.dietaryTags.length > 0 && (
+                          <ul className="mt-0.5 flex flex-wrap gap-1.5">
+                            {item.dietaryTags.map((t) => (
+                              <li key={t} className="rounded-full border border-ink/10 bg-[#fbf4ea] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-ink">
+                                {tagLabel.get(t) ?? t}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        <div className="mt-auto flex justify-end pt-1">
+                          <AddToBasket id={item.id} name={item.name} price={item.price} soldOut={item.soldOut} optionGroup={menu.optionGroups[item.category] ?? null} />
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <p className="mt-6 flex flex-wrap items-center justify-center gap-5">
+              <Link href="/menu" className="btn !rounded-full border-ink bg-ink !px-6 text-white hover:bg-black">View full menu</Link>
+              <Link href="/allergens" className="font-bold text-ink underline underline-offset-4 hover:opacity-80">Allergen info →</Link>
+            </p>
           </div>
-          <ul className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {menu.popular.map((item) => {
-              const slug = slugOf.get(item.category) ?? "";
-              return (
-                <li key={item.id} className="flex min-w-0 gap-3.5 rounded-2xl border border-line bg-surface p-3 transition hover:border-brand/50">
-                  {photoCloud && item.photo ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
-                    <img src={photoUrl(photoCloud, item.photo.key, 400)} srcSet={photoSrcSet(photoCloud, item.photo.key)} sizes="112px" alt={item.photo.alt} width={112} height={112} loading="lazy" decoding="async" className="h-28 w-28 shrink-0 rounded-xl bg-surface-2 object-cover" />
-                  ) : (
-                    <div aria-hidden="true" className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-crimson to-ink">
-                      <CategoryArt slug={slug} className="h-16 w-16 -rotate-6 opacity-90" />
-                    </div>
-                  )}
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="font-bold leading-tight">{item.name}</h3>
-                      <span className="whitespace-nowrap font-extrabold text-amber">{formatPence(item.price)}</span>
-                    </div>
-                    <p className="line-clamp-2 text-[13px] leading-snug text-muted">{item.description}</p>
-                    {item.dietaryTags.length > 0 && (
-                      <ul className="flex flex-wrap gap-1.5">
-                        {item.dietaryTags.map((t) => <li key={t} className="rounded-full border border-line px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-text/85">{tagLabel.get(t) ?? t}</li>)}
-                      </ul>
-                    )}
-                    <div className="mt-auto flex justify-end">
-                      <AddToBasket id={item.id} name={item.name} price={item.price} soldOut={item.soldOut} optionGroup={menu.optionGroups[item.category] ?? null} />
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-6 flex flex-wrap items-center justify-center gap-6">
-            <Link href="/menu" className="btn btn-ghost">View full menu</Link>
-            <Link href="/allergens" className="font-bold text-amber hover:underline">Allergen info →</Link>
-          </p>
         </div>
       </section>
 
-      {/* ---- HOW ORDERING WORKS ----------------------------------------------------------------------------- */}
-      <section aria-labelledby="how-h">
-        <div className="mx-auto max-w-6xl px-4 pb-12">
-          <h2 id="how-h" className={h2}>How it <span className="text-brand">works</span></h2>
-          <ol className="mt-6 grid gap-4 sm:grid-cols-3">
+      {/* ---- HOW ORDERING WORKS (cream canvas with numbered crimson badges & crisp white step cards) -------- */}
+      <section aria-labelledby="how-h" className="bg-[#fbf4ea] pb-12 text-ink">
+        <div className="mx-auto max-w-6xl px-4">
+          <h2 id="how-h" className={`${h2} text-center`}>How it <span className="text-[#9e1b16]">works</span></h2>
+          <ol className="mt-8 grid gap-5 sm:grid-cols-3">
             {(
               [
                 ["menu", "Pick your food", "Browse the menu and add to your basket. No account needed."],
@@ -328,11 +377,15 @@ export default async function Home() {
                 ["pay", "Pay your way", "Card, bank or cash on delivery."],
               ] as const
             ).map(([icon, title, text], n) => (
-              <li key={icon} className="relative rounded-2xl border border-line bg-surface p-5 pt-6">
-                <span aria-hidden="true" className="absolute -top-4 left-5 flex h-9 w-9 items-center justify-center rounded-full bg-brand font-display text-xl text-ink shadow">{n + 1}</span>
-                <MiniIcon kind={icon} className="h-8 w-8 text-amber" />
-                <h3 className="mt-2 font-display text-2xl uppercase">{title}</h3>
-                <p className="mt-1 text-muted">{text}</p>
+              <li key={icon} className="relative rounded-2xl border border-ink/10 bg-white p-6 pt-8 shadow-sm">
+                <span aria-hidden="true" className="absolute -top-4 left-6 flex h-9 w-9 items-center justify-center rounded-full bg-[#9e1b16] font-display text-xl text-white shadow">
+                  {n + 1}
+                </span>
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#fbf4ea] text-[#9e1b16]">
+                  <MiniIcon kind={icon} className="h-6 w-6" />
+                </span>
+                <h3 className="mt-3 font-display text-2xl uppercase text-ink">{title}</h3>
+                <p className="mt-1 text-neutral-600">{text}</p>
               </li>
             ))}
           </ol>
@@ -340,68 +393,97 @@ export default async function Home() {
       </section>
 
       {/* ---- GOOGLE REVIEWS: renders nothing until configured; loads Google only after first paint --------- */}
-      <section id="reviews">
-        <div className="mx-auto max-w-6xl px-4 pb-12 empty:hidden">
+      <section id="reviews" className="bg-[#fbf4ea] text-ink">
+        <div className="mx-auto max-w-6xl px-4 pb-12 empty:hidden [&>section]:rounded-3xl [&>section]:border [&>section]:border-ink/10 [&>section]:bg-ink [&>section]:p-6 [&>section]:text-text [&>section]:shadow-lg sm:[&>section]:p-8">
           <ReviewsBlock />
         </div>
       </section>
 
-      {/* ---- ABOUT ------------------------------------------------------------------------------------------ */}
-      <section aria-labelledby="about-h">
-        <div className="mx-auto max-w-6xl px-4 pb-12">
-          <div className="rounded-2xl border border-line bg-surface p-6 sm:p-8">
-            <h2 id="about-h" className={h2}>About <span className="text-brand">Food Haus</span></h2>
-            <p className="mt-4 max-w-3xl text-lg text-text/85">Food Haus is a halal burger takeaway on {contact.street} in {contact.locality}. Our burgers use smashed beef patties and crispy fried chicken, and our wings and tenders come in homemade sauces, from sticky Korean to hot honey and peri peri.</p>
-            <p className="mt-3 max-w-3xl text-lg text-text/85">Order for delivery, pop in to collect, or call us on {phoneDisplay(contact.phone)}.</p>
-            <p className="mt-5"><Link href="/about" className="font-bold text-amber hover:underline">More about us →</Link></p>
+      {/* ---- ABOUT (reference two-photo overlapping editorial collage + crimson pill CTA) ------------------ */}
+      <section aria-labelledby="about-h" className="bg-[#fbf4ea] pb-14 text-ink">
+        <div className="mx-auto max-w-6xl px-4">
+          <div className="grid items-center gap-10 rounded-3xl border border-ink/10 bg-white p-6 shadow-sm sm:p-10 lg:grid-cols-12">
+            <div className="relative pb-6 pr-4 sm:pb-10 sm:pr-10 lg:col-span-5">
+              <div className="overflow-hidden rounded-2xl border border-ink/10 bg-ink shadow-xl">
+                <FoodPicture
+                  image={HOME_DEFAULTS.banner}
+                  sizes="(min-width: 1024px) 420px, 90vw"
+                  imgClassName="aspect-[16/11] w-full object-cover"
+                />
+              </div>
+              <div className="absolute bottom-0 right-0 w-3/5 overflow-hidden rounded-2xl border-4 border-white bg-ink shadow-2xl">
+                <FoodPicture
+                  image={HOME_DEFAULTS.hero}
+                  sizes="(min-width: 1024px) 260px, 55vw"
+                  imgClassName="aspect-[3/2] w-full object-cover object-right"
+                />
+              </div>
+            </div>
+            <div className="lg:col-span-7">
+              <h2 id="about-h" className={h2}>About <span className="text-[#9e1b16]">Food Haus</span></h2>
+              <p className="mt-4 max-w-2xl text-lg leading-relaxed text-neutral-700">
+                Food Haus is a halal burger takeaway on {contact.street} in {contact.locality}. Our burgers use smashed beef patties and crispy fried chicken, and our wings and tenders come in homemade sauces, from sticky Korean to hot honey and peri peri.
+              </p>
+              <p className="mt-3 max-w-2xl text-lg leading-relaxed text-neutral-700">
+                Order for delivery, pop in to collect, or call us on {phoneDisplay(contact.phone)}.
+              </p>
+              <p className="mt-6">
+                <Link
+                  href="/about"
+                  className="btn !rounded-full border-[#9e1b16] bg-[#9e1b16] !px-6 text-white hover:border-[#7e1511] hover:bg-[#7e1511]"
+                >
+                  More about us →
+                </Link>
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ---- FIND US + HOURS + DELIVERY AREA ---------------------------------------------------------------- */}
-      <section aria-labelledby="find">
-        <div className="mx-auto max-w-6xl px-4 pb-14">
-          <h2 id="find" className={h2}>Find us &amp; <span className="text-brand">delivery area</span></h2>
-          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+      {/* ---- FIND US + HOURS + DELIVERY AREA (light map & crisp cards + warm orange postcode banner) ------- */}
+      <section aria-labelledby="find" className="bg-[#fbf4ea] pb-14 text-ink">
+        <div className="mx-auto max-w-6xl px-4">
+          <h2 id="find" className={h2}>Find us &amp; <span className="text-[#9e1b16]">delivery area</span></h2>
+          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
             {/* The map: Google's embed, loaded only when it scrolls near (loading="lazy"); no key needed. */}
-            <div className="min-h-[320px] min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="min-h-[320px] min-w-0 overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-sm">
               <iframe
                 title={`Map of ${shop.name}, ${fullAddress(contact)}`}
                 src={`https://www.google.com/maps?q=${encodeURIComponent(fullAddress(contact))}&output=embed`}
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-                className="block h-full min-h-[320px] w-full border-0 [filter:grayscale(0.3)_invert(0.92)_hue-rotate(180deg)]"
+                className="block h-full min-h-[320px] w-full border-0"
               />
             </div>
-            <div className="min-w-0 space-y-4">
-              <div className="rounded-2xl border border-line bg-surface p-5">
-                <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Address</h3>
-                <p className="mt-1 text-lg">{shop.name}, {fullAddress(contact)}</p>
+            <div className="min-w-0 space-y-5">
+              <div className="rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
+                <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#9e1b16]">Address</h3>
+                <p className="mt-1.5 text-lg font-semibold text-ink">{shop.name}, {fullAddress(contact)}</p>
                 <div className="mt-4 flex flex-wrap gap-3">
-                  <a href={telHref(contact.phone)} className="btn btn-primary" data-event="click_call">Call {phoneDisplay(contact.phone)}</a>
-                  <a href={mapsLinkFor(contact)} rel="noopener noreferrer" className="btn btn-ghost" data-event="click_directions">Get directions</a>
+                  <a href={telHref(contact.phone)} className="btn btn-primary !rounded-full" data-event="click_call">Call {phoneDisplay(contact.phone)}</a>
+                  <a href={mapsLinkFor(contact)} rel="noopener noreferrer" className="btn !rounded-full border-ink/20 bg-white text-ink hover:border-[#9e1b16]" data-event="click_directions">Get directions</a>
                 </div>
               </div>
               {/* Opening hours (R5.1), from the same settings as the status above and the footer. Nothing until the owner enters them. */}
               {timetable.length > 0 && (
-                <div className="rounded-2xl border border-line bg-surface p-5" data-testid="home-hours">
-                  <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Opening hours</h3>
-                  <dl className="mt-2 divide-y divide-line">
+                <div className="rounded-2xl border border-ink/10 bg-white p-6 shadow-sm" data-testid="home-hours">
+                  <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#9e1b16]">Opening hours</h3>
+                  <dl className="mt-2.5 divide-y divide-ink/10">
                     {timetable.map((r) => (
-                      <div key={r.day} className="flex justify-between gap-4 py-1.5">
-                        <dt className="font-bold">{r.day}</dt>
-                        <dd className={r.times === "Closed" ? "text-muted" : ""}>{r.times}</dd>
+                      <div key={r.day} className="flex justify-between gap-4 py-2">
+                        <dt className="font-bold text-ink">{r.day}</dt>
+                        <dd className={r.times === "Closed" ? "text-neutral-500" : "font-medium text-neutral-800"}>{r.times}</dd>
                       </div>
                     ))}
                   </dl>
-                  <p className="mt-2 text-sm text-muted">Times are UK time. We may close on bank holidays.</p>
+                  <p className="mt-2.5 text-sm text-neutral-600">Times are UK time. We may close on bank holidays.</p>
                 </div>
               )}
             </div>
             {zoneFacts.length > 0 && (
-              <div className="min-w-0 rounded-2xl border border-line bg-surface p-5 md:col-span-2">
-                <h3 className="text-xs font-bold uppercase tracking-widest text-amber">Areas we deliver to</h3>
-                <p className="mt-1">{zoneFacts.map((z) => z.district).join(", ")}</p>
+              <div className="min-w-0 rounded-3xl bg-gradient-to-r from-[#ff9e2c] to-[#f47b20] p-6 text-ink shadow-md md:col-span-2 sm:p-7">
+                <h3 className="text-xs font-extrabold uppercase tracking-widest text-ink/80">Areas we deliver to</h3>
+                <p className="mt-1 text-lg font-extrabold text-ink">{zoneFacts.map((z) => z.district).join(", ")}</p>
                 <PostcodeCheck zones={zoneFacts} />
               </div>
             )}
@@ -409,23 +491,23 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ---- FAQ (plain answers; nothing here needs JavaScript) ---------------------------------------------- */}
-      <section id="faq" aria-labelledby="faq-h">
-        <div className="mx-auto max-w-6xl px-4 pb-14">
-          <h2 id="faq-h" className={h2}>Quick <span className="text-brand">answers</span></h2>
-          <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
+      {/* ---- FAQ (clean white editorial accordion cards on warm cream) -------------------------------------- */}
+      <section id="faq" aria-labelledby="faq-h" className="bg-[#fbf4ea] pb-16 text-ink">
+        <div className="mx-auto max-w-6xl px-4">
+          <h2 id="faq-h" className={h2}>Quick <span className="text-[#9e1b16]">answers</span></h2>
+          <div className="mt-6 grid grid-cols-1 gap-3.5 md:grid-cols-2">
             {faqs.map(([q, a]) => (
-              <details key={q} className="group min-w-0 rounded-xl border border-line bg-surface">
-                <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 font-semibold [&::-webkit-details-marker]:hidden">
+              <details key={q} className="group min-w-0 rounded-2xl border border-ink/10 bg-white shadow-xs">
+                <summary className="flex min-h-[54px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3.5 font-bold text-ink [&::-webkit-details-marker]:hidden">
                   {q}
-                  <span aria-hidden="true" className="text-2xl leading-none text-amber group-open:hidden">+</span>
-                  <span aria-hidden="true" className="hidden text-2xl leading-none text-amber group-open:inline">−</span>
+                  <span aria-hidden="true" className="text-2xl leading-none text-[#9e1b16] group-open:hidden">+</span>
+                  <span aria-hidden="true" className="hidden text-2xl leading-none text-[#9e1b16] group-open:inline">−</span>
                 </summary>
-                <p className="px-5 pb-4 text-text/85">{a}</p>
+                <p className="px-5 pb-4 text-neutral-700">{a}</p>
               </details>
             ))}
           </div>
-          <p className="mt-4"><Link href="/allergens" className="font-bold text-amber hover:underline">Allergies? Read our allergen information →</Link></p>
+          <p className="mt-5"><Link href="/allergens" className="font-bold text-[#9e1b16] hover:underline">Allergies? Read our allergen information →</Link></p>
         </div>
       </section>
     </main>

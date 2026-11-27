@@ -102,7 +102,11 @@ export async function OfferBand() {
 export async function HomeOfferCards() {
   const offers = await current();
   if (offers.length === 0) {
-    return <p className="rounded-2xl border border-line bg-surface p-5 text-muted">No offers on right now. Order direct from the shop: delivery or collection, card or cash.</p>;
+    return (
+      <p className="rounded-2xl border border-ink/10 bg-white p-6 text-neutral-700 shadow-xs">
+        No offers on right now. Order direct from the shop: delivery or collection, card or cash.
+      </p>
+    );
   }
   return (
     <>
@@ -111,18 +115,20 @@ export async function HomeOfferCards() {
           const facts = toFacts(o);
           const conditions = describeConditions(facts);
           return (
-            <article key={o.id} className="flex w-[86%] shrink-0 snap-start flex-col gap-2 rounded-2xl border border-brand/30 bg-gradient-to-br from-[#2a1604] to-surface p-5 sm:w-auto">
-              <span className="self-start rounded-md bg-amber px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-widest text-ink">{o.categoryName ?? (o.code ? "Code" : "Offer")}</span>
-              <h3 className="font-display text-3xl uppercase leading-none">{o.name}</h3>
-              <p className="text-text/85">{describeDeal(facts)}</p>
-              <p className="mt-auto border-t border-dashed border-brand/30 pt-2 text-sm text-muted">
+            <article key={o.id} className="flex w-[86%] shrink-0 snap-start flex-col gap-2.5 rounded-2xl border border-ink/10 bg-white p-5 text-ink shadow-sm transition hover:border-[#9e1b16]/35 sm:w-auto">
+              <span className="self-start rounded-full bg-[#9e1b16] px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-widest text-white">
+                {o.categoryName ?? (o.code ? "Code" : "Offer")}
+              </span>
+              <h3 className="font-display text-3xl uppercase leading-none text-ink">{o.name}</h3>
+              <p className="font-medium text-neutral-700">{describeDeal(facts)}</p>
+              <p className="mt-auto border-t border-dashed border-ink/15 pt-2.5 text-sm text-neutral-600">
                 {[...conditions, ...(o.code ? [`Use code ${o.code} at checkout`] : [])].join(" · ") || "Applied automatically at checkout."}
               </p>
             </article>
           );
         })}
       </div>
-      {offers.length > 3 && <p className="mt-3"><Link href="/offers" className="font-bold text-amber underline underline-offset-4">+{offers.length - 3} more offers</Link></p>}
+      {offers.length > 3 && <p className="mt-4"><Link href="/offers" className="font-bold text-[#9e1b16] underline underline-offset-4">+{offers.length - 3} more offers</Link></p>}
     </>
   );
 }
