@@ -71,9 +71,9 @@ const nextConfig: NextConfig = {
     }
     return [
       { source: "/:path*", headers },
-      // Long-lived edge & browser caching for static public images (menu photos, hero, logo, share card).
+      // Long-lived edge & browser caching for static public image files only (never the /menu HTML route).
       {
-        source: "/(menu|images|home)/:path*",
+        source: "/(menu|images|home)/:path+",
         headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }],
       },
       {

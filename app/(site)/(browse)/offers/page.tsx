@@ -8,7 +8,7 @@ export const revalidate = 300;
 
 export const metadata: Metadata = pageMetadata({
   title: "Burger Deals & Offers in Luton",
-  description: "Current Food Haus offers and promo codes for delivery and collection in Luton.",
+  description: "Discover today's Food Haus deals, Buy 1 Get 1 Free offers and promo codes on halal burgers, wings and loaded fries for delivery or collection in Luton.",
   path: "/offers",
 });
 

@@ -44,7 +44,7 @@ export function AddWithOptions({ id, name, price, group }: { id: string; name: s
         className="m-0 mt-auto w-full max-w-none rounded-t-2xl border-t border-line bg-surface p-0 text-text backdrop:bg-black/70 sm:m-auto sm:max-w-md sm:rounded-2xl sm:border"
       >
         <form onSubmit={confirm} className="p-4">
-          <h2 id={`${uid}-t`} className="font-display text-3xl">{name}</h2>
+          <p id={`${uid}-t`} className="font-display text-3xl">{name}</p>
           <fieldset className="mt-3">
             <legend className="font-bold">{group.name}</legend>
             <p className="text-sm text-muted">{ruleText(group)}</p>
