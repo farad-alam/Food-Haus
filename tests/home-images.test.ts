@@ -41,7 +41,14 @@ describe("the built-in home photos really exist", () => {
   });
   it("a banner id is kept and junk is dropped", () => {
     const ID = "food-haus/menu/0123456789abcdef";
+    const LOCAL = "local/0123456789abcdef";
     expect(parseHomeImages({ banner: ID }).banner).toBe(ID);
+    expect(parseHomeImages({ banner: LOCAL }).banner).toBe(LOCAL);
+    expect(parseHomeImages({ hero: LOCAL, categories: { burgers: LOCAL } })).toEqual({
+      hero: { key: LOCAL, alt: "" },
+      banner: null,
+      categories: { burgers: LOCAL },
+    });
     expect(parseHomeImages({ banner: "https://evil.example/x" }).banner).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
-import { item, menuPhoto } from "@/db/schema";
+import { item, menuPhoto, settings } from "@/db/schema";
 import type { Db } from "@/lib/db/client";
+import { parseHomeImages } from "@/lib/home-images";
 import { imageDimensions } from "@/lib/photos/dimensions";
 import { isLocalPhotoId } from "@/lib/photos/keys";
 import { sniffImage } from "@/lib/photos/sniff";
@@ -37,19 +38,18 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 export async function cleanupLocalPhotoIfUnused(db: Db, photoKey: string | null | undefined): Promise<void> {
   if (!isLocalPhotoId(photoKey)) return;
-  const used = await db.select({ id: item.id }).from(item).where(eq(item.photo, photoKey)).limit(1);
-  if (used.length === 0) {
-    await db.delete(menuPhoto).where(eq(menuPhoto.id, photoKey.slice(6)));
-  }
+  const [usedItem, [homeRow]] = await Promise.all([
+    db.select({ id: item.id }).from(item).where(eq(item.photo, photoKey)).limit(1),
+    db.select({ h: settings.homeImages }).from(settings).where(eq(settings.id, 1)).limit(1),
+  ]);
+  if (usedItem.length > 0) return;
+  const home = parseHomeImages(homeRow?.h);
+  if (home.hero?.key === photoKey || home.banner === photoKey || Object.values(home.categories).includes(photoKey)) return;
+  await db.delete(menuPhoto).where(eq(menuPhoto.id, photoKey.slice(6)));
 }
 
-export async function setLocalItemPhoto(
-  db: Db,
-  a: Actor,
-  itemId: number,
-  bytes: Uint8Array,
-  alt?: string | null,
-): Promise<Result<{ photo: string }>> {
+/** Validate and persist image bytes into the built-in menu_photo table, returning its `local/<hash>` key. */
+export async function storeLocalPhotoBytes(db: Db, bytes: Uint8Array): Promise<Result<{ key: string }>> {
   if (bytes.byteLength > MAX_LOCAL_PHOTO_BYTES) {
     return { ok: false, code: "INVALID", message: "That file is too big. Photos must be under 2 MB." };
   }
@@ -64,18 +64,28 @@ export async function setLocalItemPhoto(
   if (dims.width < MIN_LOCAL.width || dims.height < MIN_LOCAL.height) {
     return { ok: false, code: "INVALID", message: `That photo is too small (needs at least ${MIN_LOCAL.width} x ${MIN_LOCAL.height} pixels).` };
   }
-
-  const [before] = await db.select({ photo: item.photo, photoAlt: item.photoAlt }).from(item).where(eq(item.id, itemId)).limit(1);
-  if (!before) return { ok: false, code: "NOT_FOUND", message: "Item not found." };
-
   const id = await hashId(bytes);
-  const key = `local/${id}`;
-  const photoAlt = alt === undefined ? before.photoAlt : cleanAlt(alt);
-
   await db
     .insert(menuPhoto)
     .values({ id, mime: MIME[kind], dataBase64: bytesToBase64(bytes) })
     .onConflictDoNothing();
+  return { ok: true, key: `local/${id}` };
+}
+
+export async function setLocalItemPhoto(
+  db: Db,
+  a: Actor,
+  itemId: number,
+  bytes: Uint8Array,
+  alt?: string | null,
+): Promise<Result<{ photo: string }>> {
+  const [before] = await db.select({ photo: item.photo, photoAlt: item.photoAlt }).from(item).where(eq(item.id, itemId)).limit(1);
+  if (!before) return { ok: false, code: "NOT_FOUND", message: "Item not found." };
+
+  const stored = await storeLocalPhotoBytes(db, bytes);
+  if (!stored.ok) return stored;
+  const key = stored.key;
+  const photoAlt = alt === undefined ? before.photoAlt : cleanAlt(alt);
 
   await db.batch([
     db.update(item).set({ photo: key, photoAlt }).where(eq(item.id, itemId)),

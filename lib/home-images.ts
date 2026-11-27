@@ -3,7 +3,7 @@ import { settings } from "@/db/schema";
 import { getDb } from "./db/client";
 import type { Db } from "./db/client";
 import { cached } from "./local-cache";
-import { isPublicId } from "./photos/keys";
+import { isStoredPhotoKey } from "./photos/keys";
 import { MAX_ALT_LENGTH } from "./photos/types";
 
 // Home page images (R5.1, R10.5): the hero photo and one round photo per category tile, uploaded in the
@@ -25,12 +25,12 @@ const SLUG_RE = /^[a-z0-9-]{1,80}$/;
 /** Turns whatever is stored into trustworthy images. Exported for tests and the admin view. */
 export function parseHomeImages(stored: unknown): HomeImages {
   const o = (typeof stored === "object" && stored !== null ? stored : {}) as Record<string, unknown>;
-  const hero = isPublicId(o.hero) ? { key: o.hero, alt: cleanAlt(o.heroAlt) } : null;
-  const banner = isPublicId(o.banner) ? o.banner : null;
+  const hero = isStoredPhotoKey(o.hero) ? { key: o.hero, alt: cleanAlt(o.heroAlt) } : null;
+  const banner = isStoredPhotoKey(o.banner) ? o.banner : null;
   const categories: Record<string, string> = {};
   if (typeof o.categories === "object" && o.categories !== null) {
     for (const [slug, id] of Object.entries(o.categories as Record<string, unknown>)) {
-      if (SLUG_RE.test(slug) && isPublicId(id)) categories[slug] = id;
+      if (SLUG_RE.test(slug) && isStoredPhotoKey(id)) categories[slug] = id;
     }
   }
   return { hero, banner, categories };

@@ -4,12 +4,24 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPenceExact } from "@/lib/money";
 import type { BoardOrder } from "@/lib/admin/orders";
+import type { Dashboard } from "@/lib/admin/dashboard";
+import { emitAdminEvent, PageHeader } from "./ui";
 
 // Live order board (R9.3-R9.6, R13.10). Polls every 3 s; a new order rings and
 // flashes until it is accepted or rejected. If the server cannot be reached for
 // 15 s a red bar says so, because a silent board means missed orders.
 
-type Feed = { active: BoardOrder[]; recent: BoardOrder[]; defaultPrepMinutes: number; paused: boolean; pausedMessage: string | null; canPause: boolean };
+type Feed = {
+  active: BoardOrder[];
+  recent: BoardOrder[];
+  defaultPrepMinutes: number;
+  paused: boolean;
+  pausedMessage: string | null;
+  canPause: boolean;
+};
+
+type StageFilter = "all" | "received" | "preparing" | "ready" | "out_for_delivery";
+
 const POLL_MS = 3000;
 const LOST_AFTER_MS = 15_000;
 const PREP_PRESETS = [10, 15, 20, 25, 30, 40, 50, 60];
@@ -18,7 +30,6 @@ const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour
 const mapsUrl = (o: BoardOrder) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.address ?? ""} ${o.postcode ?? ""}`)}`;
 
 function beep(ctx: AudioContext) {
-  // Three loud pulses. Generated, so there is no audio file to load or block.
   for (let i = 0; i < 3; i++) {
     const t = ctx.currentTime + i * 0.28;
     const osc = ctx.createOscillator();
@@ -34,8 +45,10 @@ function beep(ctx: AudioContext) {
   }
 }
 
-export function OrderBoard() {
+export function OrderBoard({ canReports = false, canHistory = false }: { canReports?: boolean; canHistory?: boolean }) {
   const [feed, setFeed] = useState<Feed | null>(null);
+  const [todayStats, setTodayStats] = useState<{ orders: number; revenue: number } | null>(null);
+  const [stage, setStage] = useState<StageFilter>("all");
   const [lastOk, setLastOk] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [signedOut, setSignedOut] = useState(false);
@@ -53,13 +66,21 @@ export function OrderBoard() {
       if (res.status === 401) return setSignedOut(true);
       if (!res.ok) return;
       const data = await res.json();
-      setFeed({ active: data.active, recent: data.recent, defaultPrepMinutes: data.defaultPrepMinutes, paused: data.paused, pausedMessage: data.pausedMessage, canPause: data.canPause });
+      setFeed({
+        active: data.active,
+        recent: data.recent,
+        defaultPrepMinutes: data.defaultPrepMinutes,
+        paused: data.paused,
+        pausedMessage: data.pausedMessage,
+        canPause: data.canPause,
+      });
       setLastOk(Date.now());
       setSignedOut(false);
     } catch {
       /* offline: the connection bar appears after 15 s without a success */
     }
   }, []);
+
   useEffect(() => {
     refreshRef.current = refresh;
   }, [refresh]);
@@ -80,10 +101,38 @@ export function OrderBoard() {
     };
   }, []);
 
+  // Owner/manager quick-glance daily totals (refreshes every 30 s, never blocks the live board).
+  useEffect(() => {
+    if (!canReports) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const loadStats = async () => {
+      try {
+        const res = await fetch("/api/admin/dashboard", { cache: "no-store" });
+        if (!stop && res.ok) {
+          const d = (await res.json()) as Dashboard;
+          if (d?.today?.totals) setTodayStats({ orders: d.today.totals.orders, revenue: d.today.totals.revenue });
+        }
+      } catch {
+        /* ignore */
+      }
+      if (!stop) timer = setTimeout(loadStats, 30_000);
+    };
+    void loadStats();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [canReports]);
+
   const newOrders = feed?.active.filter((o) => o.status === "received") ?? [];
   const newCount = newOrders.length;
 
-  // Ring every 4 s while any order is waiting to be accepted.
+  useEffect(() => {
+    if (!feed) return;
+    emitAdminEvent("fh:orders-badge", { newCount, paused: feed.paused });
+  }, [feed, newCount]);
+
   useEffect(() => {
     if (!soundOn || newCount === 0 || !audio.current) return;
     const ctx = audio.current;
@@ -93,10 +142,9 @@ export function OrderBoard() {
   }, [soundOn, newCount]);
 
   useEffect(() => {
-    document.title = newCount > 0 ? `(${newCount}) NEW ORDER | Food Haus admin` : "Order board | Food Haus admin";
+    document.title = newCount > 0 ? `(${newCount}) NEW ORDER | Food Haus admin` : "Live orders | Food Haus admin";
   }, [newCount]);
 
-  // R9.6: keep the screen awake while the board is open; re-acquire after the tab was hidden.
   useEffect(() => {
     if (!soundOn) return;
     const acquire = async () => {
@@ -119,7 +167,6 @@ export function OrderBoard() {
   }, [soundOn]);
 
   function startTaking() {
-    // Browsers block sound until a tap, so this button is what unlocks it (R9.3).
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     audio.current ??= new Ctx();
     void audio.current.resume();
@@ -136,7 +183,7 @@ export function OrderBoard() {
       const out = await res.json();
       if (res.status === 401) setSignedOut(true);
       else if (!out.ok) setMessage(out.message ?? "That did not work. Please try again.");
-      else if (out.refundNeeded) setMessage(`Order ${o.number} was paid online. Refund it in the Stripe Dashboard.`);
+      else if (out.refundNeeded) setMessage(`Order #${o.number} was paid online. Refund it in the Stripe Dashboard.`);
     } catch {
       setMessage("No connection. That change was not saved.");
     }
@@ -145,50 +192,144 @@ export function OrderBoard() {
   }
 
   const lost = (lastOk ?? mountedAt) < now - LOST_AFTER_MS;
-  const groups: { key: string; title: string; orders: BoardOrder[] }[] = [
-    { key: "received", title: "New", orders: feed?.active.filter((o) => o.status === "received") ?? [] },
-    { key: "preparing", title: "Preparing", orders: feed?.active.filter((o) => o.status === "preparing") ?? [] },
-    { key: "ready", title: "Ready", orders: feed?.active.filter((o) => o.status === "ready") ?? [] },
-    { key: "out_for_delivery", title: "Out for delivery", orders: feed?.active.filter((o) => o.status === "out_for_delivery") ?? [] },
+  const groups: { key: Exclude<StageFilter, "all">; title: string; badgeCls: string; orders: BoardOrder[] }[] = [
+    { key: "received", title: "New", badgeCls: "bg-brand text-black", orders: feed?.active.filter((o) => o.status === "received") ?? [] },
+    { key: "preparing", title: "Preparing", badgeCls: "bg-amber-400/20 text-amber-300", orders: feed?.active.filter((o) => o.status === "preparing") ?? [] },
+    { key: "ready", title: "Ready", badgeCls: "bg-emerald-500/20 text-emerald-300", orders: feed?.active.filter((o) => o.status === "ready") ?? [] },
+    { key: "out_for_delivery", title: "Out for delivery", badgeCls: "bg-sky-500/20 text-sky-300", orders: feed?.active.filter((o) => o.status === "out_for_delivery") ?? [] },
   ];
 
+  const visibleGroups = stage === "all" ? groups : groups.filter((g) => g.key === stage);
+  const totalActive = feed?.active.length ?? 0;
+
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16">
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
       {(lost || signedOut) && (
-        <div role="alert" className="sticky top-[61px] z-20 -mx-4 bg-red-600 px-4 py-3 text-center text-lg font-bold text-white">
+        <div role="alert" className="sticky top-0 z-20 rounded-xl bg-red-600 px-4 py-3 text-center text-base font-bold text-white shadow-lg">
           {signedOut ? (
             <>You have been signed out, so orders may be missed. <Link href="/admin/login" className="underline">Sign in again</Link></>
           ) : (
-            "No connection, orders may be missed"
+            "No connection — orders may be missed. Checking again…"
           )}
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-        <h1 className="font-display text-4xl">Order board</h1>
-        {soundOn ? (
-          <p className="rounded-lg border border-line px-3 py-2 text-sm text-green-400" role="status">Sound on · screen kept awake</p>
-        ) : (
-          <button type="button" className="btn btn-primary !min-h-[56px] text-lg" onClick={startTaking}>Start taking orders</button>
+      <PageHeader
+        title="Live Order Board"
+        subtitle="New orders appear automatically every 3 seconds."
+        action={
+          soundOn ? (
+            <span className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-sm font-bold text-emerald-300" role="status">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" aria-hidden="true" />
+              Sound on · screen awake
+            </span>
+          ) : (
+            <button type="button" className="btn btn-primary !min-h-[48px] !rounded-xl text-base shadow-sm" onClick={startTaking}>
+              Start taking orders (Sound)
+            </button>
+          )
+        }
+      />
+
+      {/* Quick-glance summary strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-line bg-surface p-3.5">
+          <p className="text-xs font-bold uppercase tracking-wider text-muted">Active now</p>
+          <p className="mt-1 font-display text-3xl leading-none text-text">{totalActive}</p>
+        </div>
+        <div className={`rounded-2xl border p-3.5 ${newCount > 0 ? "border-brand bg-brand/10" : "border-line bg-surface"}`}>
+          <p className="text-xs font-bold uppercase tracking-wider text-muted">Waiting to accept</p>
+          <p className={`mt-1 font-display text-3xl leading-none ${newCount > 0 ? "text-brand" : "text-text"}`}>{newCount}</p>
+        </div>
+        {canReports && (
+          <>
+            <Link href="/admin/reports" className="rounded-2xl border border-line bg-surface p-3.5 no-underline transition hover:border-brand/60">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted">Today&apos;s orders</p>
+              <p className="mt-1 font-display text-3xl leading-none text-text">{todayStats ? todayStats.orders : "—"}</p>
+            </Link>
+            <Link href="/admin/reports" className="rounded-2xl border border-line bg-surface p-3.5 no-underline transition hover:border-brand/60">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted">Today&apos;s sales</p>
+              <p className="mt-1 font-display text-3xl leading-none text-brand">{todayStats ? formatPenceExact(todayStats.revenue) : "—"}</p>
+            </Link>
+          </>
         )}
       </div>
+
       {feed !== null && feed.canPause && <PauseControl paused={feed.paused} message={feed.pausedMessage} onChanged={refresh} />}
       {feed !== null && !feed.canPause && feed.paused && (
-        <p role="status" className="mb-4 rounded-lg border-2 border-yellow-400 p-3 font-bold text-yellow-400">Orders are paused. Customers cannot order. Ask the manager to resume.</p>
+        <p role="status" className="rounded-2xl border-2 border-yellow-400 bg-yellow-400/10 p-3.5 font-bold text-yellow-300">
+          Orders are paused. Customers cannot order. Ask the manager to resume.
+        </p>
       )}
-      {!soundOn && newCount > 0 && <p role="alert" className="mb-3 rounded-lg border border-brand p-3 font-bold">Sound is off. Tap “Start taking orders” to hear new orders.</p>}
-      {message && <p role="alert" className="mb-3 rounded-lg border border-brand bg-surface p-3 font-bold">{message}</p>}
+      {!soundOn && newCount > 0 && (
+        <p role="alert" className="rounded-2xl border border-brand bg-brand/15 p-3.5 font-bold text-text">
+          Sound is off. Tap “Start taking orders” above to hear an alarm for new orders.
+        </p>
+      )}
+      {message && <p role="alert" className="rounded-2xl border border-brand bg-surface p-3.5 font-bold">{message}</p>}
+
+      {/* Stage filter pills */}
+      {feed !== null && totalActive > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Filter active orders by stage">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={stage === "all"}
+            onClick={() => setStage("all")}
+            className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-bold transition ${
+              stage === "all" ? "border-brand bg-brand text-black" : "border-line bg-surface text-text hover:border-brand/60"
+            }`}
+          >
+            All Active <span className={`rounded-full px-2 py-0.5 text-xs ${stage === "all" ? "bg-black/20" : "bg-surface-2"}`}>{totalActive}</span>
+          </button>
+          {groups.map((g) => (
+            <button
+              key={g.key}
+              type="button"
+              role="tab"
+              aria-selected={stage === g.key}
+              onClick={() => setStage(g.key)}
+              className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-bold transition ${
+                stage === g.key ? "border-brand bg-brand text-black" : "border-line bg-surface text-text hover:border-brand/60"
+              }`}
+            >
+              {g.title}{" "}
+              <span className={`rounded-full px-2 py-0.5 text-xs ${stage === g.key ? "bg-black/20" : g.orders.length > 0 ? g.badgeCls : "bg-surface-2 text-muted"}`}>
+                {g.orders.length}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {feed === null && <p className="text-muted" role="status">Loading orders…</p>}
-      {feed !== null && feed.active.length === 0 && <p className="rounded-lg border border-line bg-surface p-6 text-center text-muted">No orders right now. New orders appear here automatically.</p>}
+      {feed !== null && totalActive === 0 && (
+        <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
+          <p className="font-display text-2xl text-text">All caught up</p>
+          <p className="mt-1 text-sm text-muted">No active orders right now. New orders will pop in automatically.</p>
+        </div>
+      )}
 
-      {groups.map((g) =>
+      {visibleGroups.map((g) =>
         g.orders.length === 0 ? null : (
-          <section key={g.key} aria-labelledby={`h-${g.key}`} className="mb-8">
-            <h2 id={`h-${g.key}`} className="font-display text-2xl">{g.title} <span className="text-brand">({g.orders.length})</span></h2>
-            <ul className="mt-2 grid gap-4 md:grid-cols-2">
+          <section key={g.key} aria-labelledby={`h-${g.key}`} className="space-y-3">
+            <h2 id={`h-${g.key}`} className="flex items-center gap-2 font-display text-2xl">
+              <span>{g.title}</span>
+              <span className={`rounded-full px-2.5 py-0.5 font-sans text-xs font-extrabold ${g.badgeCls}`}>{g.orders.length}</span>
+            </h2>
+            <ul className="grid gap-4 md:grid-cols-2">
               {g.orders.map((o) => (
-                <li key={o.id}><OrderCard o={o} now={now} busy={busyId === o.id} disabled={busyId !== null} defaultPrep={feed!.defaultPrepMinutes} onAct={act} /></li>
+                <li key={o.id}>
+                  <OrderCard
+                    o={o}
+                    now={now}
+                    busy={busyId === o.id}
+                    disabled={busyId !== null}
+                    defaultPrep={feed!.defaultPrepMinutes}
+                    canHistory={canHistory}
+                    onAct={act}
+                  />
+                </li>
               ))}
             </ul>
           </section>
@@ -196,13 +337,23 @@ export function OrderBoard() {
       )}
 
       {feed !== null && feed.recent.length > 0 && (
-        <details className="mt-6 rounded-lg border border-line p-3">
+        <details className="rounded-2xl border border-line bg-surface p-4">
           <summary className="cursor-pointer font-bold">Finished in the last 3 hours ({feed.recent.length})</summary>
-          <ul className="mt-2 divide-y divide-line text-sm">
+          <ul className="mt-3 divide-y divide-line text-sm">
             {feed.recent.map((o) => (
-              <li key={o.id} className="flex flex-wrap justify-between gap-2 py-2">
-                <span><strong>#{o.number}</strong> · {o.customerName} · {o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</span>
-                <span className="text-muted">{o.status.replace(/_/g, " ")}{o.rejectionReason ? `: ${o.rejectionReason}` : ""}</span>
+              <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span>
+                  {canHistory ? (
+                    <Link href={`/admin/history/${o.number}`} className="font-bold text-brand underline">#{o.number}</Link>
+                  ) : (
+                    <strong>#{o.number}</strong>
+                  )}{" "}
+                  · {o.customerName} · {o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
+                </span>
+                <span className="capitalize text-muted">
+                  {o.status.replace(/_/g, " ")}
+                  {o.rejectionReason ? `: ${o.rejectionReason}` : ""}
+                </span>
               </li>
             ))}
           </ul>
@@ -237,33 +388,64 @@ function PauseControl({ paused, message, onChanged }: { paused: boolean; message
   }
 
   return (
-    <div className="mb-4">
+    <div>
       {paused ? (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-yellow-400 p-3">
-          <p className="font-bold text-yellow-400">ORDERS ARE PAUSED{message ? `: “${message}”` : ""}. Customers cannot order.</p>
-          <button type="button" className="btn btn-primary !min-h-[56px]" disabled={busy} onClick={() => put({ paused: false })}>Resume orders</button>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-yellow-400 bg-yellow-400/10 p-4">
+          <p className="font-bold text-yellow-300">
+            ORDERS ARE PAUSED{message ? `: “${message}”` : ""}. Customers cannot place new orders.
+          </p>
+          <button type="button" className="btn btn-primary !min-h-[48px] !rounded-xl" disabled={busy} onClick={() => put({ paused: false })}>
+            Resume orders
+          </button>
         </div>
       ) : asking ? (
-        <div className="space-y-2 rounded-lg border border-line p-3">
-          <label htmlFor="pause-msg" className="font-bold">Message for customers (optional)</label>
-          <input id="pause-msg" className="min-h-[52px] w-full rounded-lg border border-line bg-surface-2 px-3 text-base text-text" value={text} maxLength={200} placeholder="We are very busy, back at 8pm" onChange={(e) => setText(e.target.value)} />
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" className="btn btn-ghost !min-h-[56px]" onClick={() => setAsking(false)}>Cancel</button>
-            <button type="button" className="btn btn-primary !min-h-[56px]" disabled={busy} onClick={() => put({ paused: true, message: text })}>Pause orders</button>
+        <div className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+          <label htmlFor="pause-msg" className="block font-bold">Pause message for customers (optional)</label>
+          <input
+            id="pause-msg"
+            className="min-h-[48px] w-full rounded-xl border border-line bg-surface-2 px-3.5 text-base text-text"
+            value={text}
+            maxLength={200}
+            placeholder="We are very busy, back at 8pm"
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-primary !min-h-[48px] !rounded-xl" disabled={busy} onClick={() => put({ paused: true, message: text })}>
+              Confirm pause
+            </button>
+            <button type="button" className="btn btn-ghost !min-h-[48px] !rounded-xl" onClick={() => setAsking(false)}>
+              Cancel
+            </button>
           </div>
         </div>
       ) : (
-        <button type="button" className="btn btn-ghost !min-h-[48px]" onClick={() => setAsking(true)}>Pause orders…</button>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-4 py-3">
+          <p className="text-sm text-muted">Kitchen slammed? Temporarily pause incoming online orders anytime.</p>
+          <button type="button" className="btn btn-ghost !min-h-[42px] !rounded-xl !px-3.5 text-sm" onClick={() => setAsking(true)}>
+            Pause orders…
+          </button>
+        </div>
       )}
-      {error && <p role="alert" className="mt-2 text-red-400">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
     </div>
   );
 }
 
 function OrderCard({
-  o, now, busy, disabled, defaultPrep, onAct,
+  o,
+  now,
+  busy,
+  disabled,
+  defaultPrep,
+  canHistory,
+  onAct,
 }: {
-  o: BoardOrder; now: number; busy: boolean; disabled: boolean; defaultPrep: number;
+  o: BoardOrder;
+  now: number;
+  busy: boolean;
+  disabled: boolean;
+  defaultPrep: number;
+  canHistory: boolean;
   onAct: (o: BoardOrder, body: { action: string; prepMinutes?: number; reason?: string }) => void;
 }) {
   const [prep, setPrep] = useState(defaultPrep);
@@ -271,85 +453,148 @@ function OrderCard({
   const [reason, setReason] = useState("");
   const age = Math.max(0, Math.floor((now - new Date(o.createdAt).getTime()) / 60_000));
   const isNew = o.status === "received";
-  const btn = "btn !min-h-[60px] w-full text-lg";
+  const btn = "btn !min-h-[54px] w-full !rounded-xl text-base";
 
   return (
-    <article aria-label={`Order ${o.number}`} className={`rounded-xl border border-line bg-surface p-4 ${isNew ? "flash-card" : ""}`}>
-      <header className="flex flex-wrap items-start justify-between gap-2">
+    <article aria-label={`Order ${o.number}`} className={`rounded-2xl border border-line bg-surface p-4 shadow-sm ${isNew ? "flash-card" : ""}`}>
+      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
         <div>
-          <p className="font-display text-4xl leading-none">#{o.number}</p>
-          <p className="text-sm text-muted">{clock.format(new Date(o.createdAt))} · {age} min ago</p>
+          <div className="flex items-center gap-2">
+            <p className="font-display text-4xl leading-none">#{o.number}</p>
+            {canHistory && (
+              <Link
+                href={`/admin/history/${o.number}`}
+                className="inline-flex min-h-[32px] items-center rounded-lg border border-line bg-surface-2 px-2.5 text-xs font-bold text-text no-underline hover:border-brand"
+                title="View or print receipt"
+              >
+                Receipt / Print
+              </Link>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-muted">
+            {clock.format(new Date(o.createdAt))} · <strong className={age >= 15 && isNew ? "text-red-400" : "text-text"}>{age} min ago</strong>
+          </p>
         </div>
-        <div className="flex flex-col items-end gap-1 text-sm font-bold">
-          <span className="rounded bg-ink px-2 py-1 uppercase">{o.type}</span>
+        <div className="flex flex-col items-end gap-1.5 text-xs font-extrabold">
+          <span className="rounded-lg bg-surface-2 px-2.5 py-1 uppercase tracking-wider text-text">{o.type}</span>
           {o.paymentMethod === "cash" ? (
-            <span className="rounded bg-yellow-400 px-2 py-1 text-black">CASH {formatPenceExact(o.total)}</span>
+            <span className="rounded-lg bg-yellow-400 px-2.5 py-1 text-black">CASH {formatPenceExact(o.total)}</span>
           ) : (
-            <span className="rounded bg-green-500 px-2 py-1 text-black">PAID online</span>
+            <span className="rounded-lg bg-emerald-500 px-2.5 py-1 text-black">PAID {formatPenceExact(o.total)}</span>
           )}
         </div>
       </header>
 
-      <ul className="mt-3 space-y-1 text-lg">
+      <ul className="mt-3 space-y-1.5 text-base">
         {o.items.map((i, n) => (
-          <li key={n}>
-            <strong>{i.quantity} ×</strong> {i.name}
-            {i.options.length > 0 && <span className="block pl-6 text-base text-muted">{i.options.map((x) => x.name).join(", ")}</span>}
+          <li key={n} className="leading-snug">
+            <strong className="text-brand">{i.quantity} ×</strong> {i.name}
+            {i.options.length > 0 && <span className="block pl-7 text-sm text-muted">{i.options.map((x) => x.name).join(", ")}</span>}
           </li>
         ))}
       </ul>
-      {o.note && <p className="mt-2 rounded bg-yellow-400 p-2 font-bold text-black">NOTE: {o.note}</p>}
+      {o.note && <p className="mt-3 rounded-xl bg-yellow-400 px-3 py-2 text-sm font-bold text-black">NOTE: {o.note}</p>}
 
-      <div className="mt-3 text-base">
-        <p className="font-bold">{o.customerName}</p>
-        <a href={`tel:${o.phone}`} className="inline-flex min-h-[44px] items-center underline">{o.phone}</a>
+      <div className="mt-3 rounded-xl bg-surface-2/70 p-3 text-sm">
+        <p className="font-bold text-text">{o.customerName}</p>
+        <a href={`tel:${o.phone}`} className="mt-0.5 inline-flex min-h-[36px] items-center text-brand underline">
+          {o.phone}
+        </a>
         {o.type === "delivery" && (
-          <p>
+          <p className="mt-0.5 text-muted">
             {o.address}, {o.postcode}{" "}
-            <a href={mapsUrl(o)} target="_blank" rel="noopener noreferrer" className="underline">Map</a>
+            <a href={mapsUrl(o)} target="_blank" rel="noopener noreferrer" className="font-bold text-text underline">
+              Open map ↗
+            </a>
           </p>
         )}
       </div>
 
-      <div className="mt-4 space-y-3">
+      <div className="mt-4 space-y-2.5">
         {isNew && !rejecting && (
           <>
-            <label className="block text-sm text-muted" htmlFor={`prep-${o.id}`}>Ready in</label>
-            <select id={`prep-${o.id}`} value={prep} onChange={(e) => setPrep(Number(e.target.value))} className="min-h-[52px] w-full rounded-lg border border-line bg-surface-2 px-3 text-lg text-text">
-              {[...new Set([defaultPrep, ...PREP_PRESETS])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m} minutes</option>)}
+            <label className="block text-xs font-bold uppercase tracking-wider text-muted" htmlFor={`prep-${o.id}`}>
+              Ready in
+            </label>
+            <select
+              id={`prep-${o.id}`}
+              value={prep}
+              onChange={(e) => setPrep(Number(e.target.value))}
+              className="min-h-[48px] w-full rounded-xl border border-line bg-surface-2 px-3 text-base text-text"
+            >
+              {[...new Set([defaultPrep, ...PREP_PRESETS])].sort((a, b) => a - b).map((m) => (
+                <option key={m} value={m}>{m} minutes</option>
+              ))}
             </select>
-            <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: "accept", prepMinutes: prep })}>{busy ? "Saving…" : "Accept order"}</button>
-            <button type="button" className={`${btn} btn-ghost`} disabled={disabled} onClick={() => setRejecting(true)}>Reject…</button>
+            <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: "accept", prepMinutes: prep })}>
+              {busy ? "Saving…" : "Accept order"}
+            </button>
+            <button type="button" className={`${btn} btn-ghost`} disabled={disabled} onClick={() => setRejecting(true)}>
+              Reject…
+            </button>
           </>
         )}
         {rejecting && (
-          <div className="space-y-2">
-            <p className="font-bold">Tell the customer why (they will see this):</p>
-            {REJECT_PRESETS.map((r) => (
-              <button key={r} type="button" className="btn btn-ghost !min-h-[52px] w-full" onClick={() => setReason(r)}>{r}</button>
-            ))}
-            <input aria-label="Reason" className="min-h-[52px] w-full rounded-lg border border-line bg-surface-2 px-3 text-base text-text" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Or type a reason" />
-            {o.paymentMethod === "card" && o.paymentStatus === "paid" && <p className="text-sm text-yellow-400">This order was paid online. You will need to refund it in the Stripe Dashboard.</p>}
+          <div className="space-y-2 rounded-xl border border-line bg-surface-2 p-3">
+            <p className="text-sm font-bold">Tell the customer why (shown on their status page):</p>
+            <div className="flex flex-wrap gap-1.5">
+              {REJECT_PRESETS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`rounded-lg border px-2.5 py-2 text-xs font-bold ${reason === r ? "border-brand bg-brand text-black" : "border-line bg-surface text-text"}`}
+                  onClick={() => setReason(r)}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <input
+              aria-label="Reason"
+              className="min-h-[46px] w-full rounded-xl border border-line bg-surface px-3 text-sm text-text"
+              value={reason}
+              maxLength={200}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Or type a custom reason"
+            />
+            {o.paymentMethod === "card" && o.paymentStatus === "paid" && (
+              <p className="text-xs text-yellow-300">Paid online — remember to refund in the Stripe Dashboard.</p>
+            )}
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="btn btn-ghost !min-h-[56px]" onClick={() => setRejecting(false)}>Back</button>
-              <button type="button" className="btn btn-primary !min-h-[56px]" disabled={disabled || !reason.trim()} onClick={() => onAct(o, { action: "reject", reason })}>Reject order</button>
+              <button type="button" className="btn btn-ghost !min-h-[48px] !rounded-xl" onClick={() => setRejecting(false)}>
+                Back
+              </button>
+              <button type="button" className="btn btn-primary !min-h-[48px] !rounded-xl" disabled={disabled || !reason.trim()} onClick={() => onAct(o, { action: "reject", reason })}>
+                Reject order
+              </button>
             </div>
           </div>
         )}
-        {o.status === "preparing" && (
+        {o.status === "preparing" && !rejecting && (
           <>
-            {o.prepMinutes && <p className="text-sm text-muted">Promised in about {o.prepMinutes} minutes</p>}
-            <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: "ready" })}>{busy ? "Saving…" : "Ready"}</button>
-            <button type="button" className="btn btn-ghost !min-h-[44px] w-full text-sm" disabled={disabled} onClick={() => setRejecting(true)}>Cancel this order…</button>
+            {o.prepMinutes && <p className="text-xs text-muted">Promised in about {o.prepMinutes} minutes</p>}
+            <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: "ready" })}>
+              {busy ? "Saving…" : "Mark ready"}
+            </button>
+            <button type="button" className="btn btn-ghost !min-h-[42px] w-full !rounded-xl text-sm" disabled={disabled} onClick={() => setRejecting(true)}>
+              Cancel this order…
+            </button>
           </>
         )}
         {o.status === "ready" && (
-          <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: o.type === "delivery" ? "out_for_delivery" : "completed" })}>
-            {busy ? "Saving…" : o.type === "delivery" ? "Out for delivery" : "Collected"}
+          <button
+            type="button"
+            className={`${btn} btn-primary`}
+            disabled={disabled}
+            onClick={() => onAct(o, { action: o.type === "delivery" ? "out_for_delivery" : "completed" })}
+          >
+            {busy ? "Saving…" : o.type === "delivery" ? "Send out for delivery" : "Mark collected"}
           </button>
         )}
         {o.status === "out_for_delivery" && (
-          <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: "completed" })}>{busy ? "Saving…" : "Delivered"}</button>
+          <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: "completed" })}>
+            {busy ? "Saving…" : "Mark delivered"}
+          </button>
         )}
       </div>
     </article>

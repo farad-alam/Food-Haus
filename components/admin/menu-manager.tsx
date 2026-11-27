@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ALLERGENS, DIETARY_TAGS } from "@/lib/menu-constants";
 import { resolveMenuItemImage } from "@/lib/menu-photos";
@@ -8,81 +9,204 @@ import { isLocalPhotoId } from "@/lib/photos/keys";
 import { MAX_ALT_LENGTH, MAX_UPLOAD_BYTES, MIN_SOURCE } from "@/lib/photos/types";
 import { formatPenceExact, parsePounds, penceToInput } from "@/lib/money";
 import type { AdminCategory, AdminItem, AdminOptionGroup, MenuAdminView } from "@/lib/admin/menu";
-import { api, failMessage, field, Msg } from "./ui";
+import { api, emitAdminEvent, failMessage, field, Msg, PageHeader } from "./ui";
 
-// Menu manager (R9.7). Prices are typed in pounds and sent as whole pence; the
-// server re-validates everything. Changes reach the public site on its next
-// page view (the server refreshes the menu cache after every save).
+// Menu manager (R9.7). Searchable, filterable, collapsible categories.
+// Prices are typed in pounds and sent as whole pence; server re-validates everything.
 
-const btn = "btn btn-ghost !min-h-[44px] !px-3 text-sm";
+type FilterMode = "all" | "missing-allergens" | "sold-out" | "hidden";
+const btn = "btn btn-ghost !min-h-[40px] !rounded-xl !px-3 !py-1.5 text-xs font-bold";
 
 export function MenuManager() {
+  const searchParams = useSearchParams();
   const [view, setView] = useState<MenuAdminView | null>(null);
   const [error, setError] = useState("");
-  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<FilterMode>(() =>
+    searchParams.get("filter") === "missing-allergens" ? "missing-allergens" : "all",
+  );
+  const [showAddCat, setShowAddCat] = useState(false);
+
+  const syncAllergens = (v: MenuAdminView) => {
+    const visibleItems = v.items.filter((i) => i.visible);
+    const itemsMissing = visibleItems.filter((i) => i.allergens === null).length;
+    const optsMissing = v.optionGroups.flatMap((g) => g.options).filter((o) => o.allergens === null).length;
+    emitAdminEvent("fh:allergens-updated", {
+      items: itemsMissing,
+      total: visibleItems.length,
+      opts: optsMissing,
+      ready: visibleItems.length > 0 && itemsMissing === 0 && optsMissing === 0,
+    });
+  };
 
   const reload = useCallback(async () => {
     const o = await api("GET", "/api/admin/menu");
-    if (o.ok) setView(o.data as unknown as MenuAdminView);
-    else setError(failMessage(o));
+    if (o.ok) {
+      const data = o.data as unknown as MenuAdminView;
+      setView(data);
+      syncAllergens(data);
+    } else setError(failMessage(o));
   }, []);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const o = await api("GET", "/api/admin/menu");
       if (cancelled) return;
-      if (o.ok) setView(o.data as unknown as MenuAdminView);
-      else setError(failMessage(o));
+      if (o.ok) {
+        const data = o.data as unknown as MenuAdminView;
+        setView(data);
+        syncAllergens(data);
+      } else setError(failMessage(o));
     })();
     return () => {
       cancelled = true;
     };
   }, []);
 
-  if (error) return <p role="alert" className="p-4 text-red-400">{error} <Link href="/admin/login" className="underline">Sign in</Link></p>;
-  if (!view) return <p className="p-4 text-muted" role="status">Loading menu…</p>;
+  if (error) {
+    return (
+      <div className="p-6">
+        <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-red-300">
+          {error} <Link href="/admin/login" className="underline">Sign in</Link>
+        </p>
+      </div>
+    );
+  }
+  if (!view) return <p className="p-6 text-muted" role="status">Loading menu…</p>;
 
-  const missing = view.items.filter((i) => i.visible && i.allergens === null).length;
+  const missingCount = view.items.filter((i) => i.visible && i.allergens === null).length;
+  const soldOutCount = view.items.filter((i) => i.soldOut).length;
+  const hiddenCount = view.items.filter((i) => !i.visible).length;
+  const q = query.trim().toLowerCase();
+
+  const matchesItem = (i: AdminItem) => {
+    if (q && !i.name.toLowerCase().includes(q) && !i.description.toLowerCase().includes(q)) return false;
+    if (filter === "missing-allergens") return i.visible && i.allergens === null;
+    if (filter === "sold-out") return i.soldOut;
+    if (filter === "hidden") return !i.visible;
+    return true;
+  };
+
+  const filters: { id: FilterMode; label: string; count: number; warn?: boolean }[] = [
+    { id: "all", label: "All items", count: view.items.length },
+    { id: "sold-out", label: "Sold out", count: soldOutCount },
+    { id: "hidden", label: "Hidden", count: hiddenCount },
+    { id: "missing-allergens", label: "Missing allergens", count: missingCount, warn: missingCount > 0 },
+  ];
+
   return (
-    <div className="mx-auto max-w-3xl space-y-8 px-4 pb-20 pt-6">
-      <h1 className="font-display text-4xl">Menu</h1>
-      <p className="text-sm text-muted">Changes appear on the website the next time someone opens the page.</p>
+    <div className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
+      <PageHeader
+        title="Menu Manager"
+        subtitle={`${view.categories.length} categories · ${view.items.length} items. Saves update the live site automatically.`}
+        action={
+          <button type="button" className="btn btn-primary !min-h-[44px] !rounded-xl text-sm" onClick={() => setShowAddCat((s) => !s)}>
+            {showAddCat ? "Close" : "+ Add category"}
+          </button>
+        }
+      />
 
-      {missing > 0 ? (
-        <div role="status" className="rounded-lg border-2 border-yellow-400 p-3">
-          <p className="font-bold text-yellow-400">{missing} item{missing === 1 ? " has" : "s have"} no allergen information yet.</p>
-          <p className="text-sm text-muted">Allergen details for every item must be entered before the site goes live.</p>
-          <label className="mt-2 flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> Show only items missing allergen information</label>
+      {showAddCat && <AddCategory onAdded={() => { setShowAddCat(false); reload(); }} onCancel={() => setShowAddCat(false)} />}
+
+      {/* Search + filter toolbar */}
+      <div className="space-y-3 rounded-2xl border border-line bg-surface p-3.5 sm:p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <input
+              type="search"
+              aria-label="Search menu items"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search burgers, wings, fries…"
+              className={`${field} w-full`}
+            />
+          </div>
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {filters.map((f) => {
+              const active = filter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFilter(f.id)}
+                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition ${
+                    active
+                      ? "border-brand bg-brand text-black"
+                      : f.warn
+                        ? "border-yellow-400/60 bg-yellow-400/10 text-yellow-300"
+                        : "border-line bg-surface-2 text-text hover:border-brand/60"
+                  }`}
+                >
+                  <span>{f.label}</span>
+                  <span className={`rounded-full px-1.5 py-0.5 text-[11px] ${active ? "bg-black/20" : "bg-black/30"}`}>{f.count}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      ) : (
-        <p role="status" className="rounded-lg border border-green-500 p-3 text-green-400">Every visible item has allergen information.</p>
-      )}
+
+        {/* Category jump pills */}
+        {view.categories.length > 0 && (
+          <nav aria-label="Jump to category" className="flex gap-1.5 overflow-x-auto border-t border-line pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {view.categories.map((c) => {
+              const count = view.items.filter((i) => i.categoryId === c.id && matchesItem(i)).length;
+              return (
+                <a
+                  key={c.id}
+                  href={`#cat-${c.id}`}
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 text-xs font-bold text-text no-underline transition hover:border-brand"
+                >
+                  <span>{c.name}</span>
+                  <span className="text-muted">({count})</span>
+                </a>
+              );
+            })}
+          </nav>
+        )}
+      </div>
 
       {view.categories.map((c, n) => (
-        <CategoryBlock key={c.id} cat={c} index={n} view={view} onlyMissing={onlyMissing} reload={reload} />
+        <CategoryBlock key={c.id} cat={c} index={n} view={view} matchesItem={matchesItem} filtering={Boolean(q || filter !== "all")} reload={reload} />
       ))}
-      <AddCategory onAdded={reload} />
     </div>
   );
 }
 
-function AddCategory({ onAdded }: { onAdded: () => void }) {
+function AddCategory({ onAdded, onCancel }: { onAdded: () => void; onCancel: () => void }) {
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
   async function add() {
+    setBusy(true);
     setMsg("");
     const o = await api("POST", "/api/admin/menu/categories", { name });
+    setBusy(false);
     if (o.ok) {
       setName("");
       onAdded();
     } else setMsg(failMessage(o));
   }
+
   return (
-    <div className="rounded-lg border border-dashed border-line p-3">
-      <h2 className="font-bold">Add a category</h2>
-      <div className="mt-2 flex gap-2">
-        <input aria-label="New category name" className={`${field} grow`} value={name} maxLength={60} placeholder="Desserts" onChange={(e) => setName(e.target.value)} />
-        <button type="button" className="btn btn-primary !min-h-[48px]" disabled={!name.trim()} onClick={add}>Add</button>
+    <div className="rounded-2xl border border-brand/50 bg-surface p-4">
+      <h2 className="font-bold">New category</h2>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <input
+          aria-label="New category name"
+          className={`${field} min-w-[200px] flex-1`}
+          value={name}
+          maxLength={60}
+          placeholder="e.g. Desserts, Milkshakes"
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button type="button" className="btn btn-primary !min-h-[46px] !rounded-xl" disabled={busy || !name.trim()} onClick={add}>
+          {busy ? "Adding…" : "Add category"}
+        </button>
+        <button type="button" className="btn btn-ghost !min-h-[46px] !rounded-xl" onClick={onCancel}>
+          Cancel
+        </button>
       </div>
       <Msg text={msg} />
     </div>
@@ -91,14 +215,31 @@ function AddCategory({ onAdded }: { onAdded: () => void }) {
 
 // ---- one category -----------------------------------------------------------------------
 
-function CategoryBlock({ cat, index, view, onlyMissing, reload }: { cat: AdminCategory; index: number; view: MenuAdminView; onlyMissing: boolean; reload: () => void }) {
+function CategoryBlock({
+  cat,
+  index,
+  view,
+  matchesItem,
+  filtering,
+  reload,
+}: {
+  cat: AdminCategory;
+  index: number;
+  view: MenuAdminView;
+  matchesItem: (i: AdminItem) => boolean;
+  filtering: boolean;
+  reload: () => void;
+}) {
   const items = view.items.filter((i) => i.categoryId === cat.id);
-  const shown = onlyMissing ? items.filter((i) => i.allergens === null) : items;
+  const shown = items.filter(matchesItem);
   const group = view.optionGroups.find((g) => g.categoryId === cat.id) ?? null;
+  const [collapsed, setCollapsed] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(cat.name);
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState("");
+
+  if (filtering && shown.length === 0) return null;
 
   async function move(dir: -1 | 1) {
     const ids = view.categories.map((c) => c.id);
@@ -124,20 +265,41 @@ function CategoryBlock({ cat, index, view, onlyMissing, reload }: { cat: AdminCa
     else setMsg(failMessage(o));
   }
 
+  // Signature ensures OptionsEditor cleanly re-syncs if the group is edited/saved/reloaded.
+  const groupKey = group
+    ? `${group.id}-${group.name}-${group.required}-${group.minPicks}-${group.maxPicks}-${group.options.map((o) => `${o.id}:${o.name}:${o.priceChange}:${o.allergens?.join(",") ?? "null"}`).join("|")}`
+    : `none-${cat.id}`;
+
   return (
-    <section aria-labelledby={`cat-${cat.id}`} className="rounded-xl border border-line p-3">
+    <section aria-labelledby={`cat-${cat.id}`} className="rounded-2xl border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {renaming ? (
-          <div className="flex grow gap-2">
-            <input aria-label="Category name" className={`${field} grow`} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-            <button type="button" className="btn btn-primary !min-h-[48px]" onClick={() => save({ name })}>Save</button>
+          <div className="flex flex-1 flex-wrap gap-2">
+            <input aria-label="Category name" className={`${field} min-w-[180px] flex-1`} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+            <button type="button" className="btn btn-primary !min-h-[44px] !rounded-xl text-sm" onClick={() => save({ name })}>Save</button>
             <button type="button" className={btn} onClick={() => { setRenaming(false); setName(cat.name); }}>Cancel</button>
           </div>
         ) : (
-          <h2 id={`cat-${cat.id}`} className="font-display text-3xl">{cat.name}{!cat.visible && <span className="ml-2 align-middle text-base text-yellow-400">Hidden</span>}</h2>
+          <button
+            type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            className="flex min-h-[44px] items-center gap-2.5 text-left"
+            aria-expanded={!collapsed}
+          >
+            <span className="text-sm text-muted" aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
+            <h2 id={`cat-${cat.id}`} className="font-display text-2xl sm:text-3xl">
+              {cat.name}
+            </h2>
+            <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-bold text-muted">{shown.length}</span>
+            {!cat.visible && <span className="rounded-full bg-yellow-400 px-2 py-0.5 text-[11px] font-extrabold text-black">HIDDEN</span>}
+          </button>
         )}
+
         {!renaming && (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" className="btn btn-primary !min-h-[40px] !rounded-xl !px-3 !py-1.5 text-xs" onClick={() => { setCollapsed(false); setAdding(true); }}>
+              + Add item
+            </button>
             <button type="button" className={btn} aria-label={`Move ${cat.name} up`} onClick={() => move(-1)} disabled={index === 0}>▲</button>
             <button type="button" className={btn} aria-label={`Move ${cat.name} down`} onClick={() => move(1)} disabled={index === view.categories.length - 1}>▼</button>
             <button type="button" className={btn} onClick={() => setRenaming(true)}>Rename</button>
@@ -148,27 +310,43 @@ function CategoryBlock({ cat, index, view, onlyMissing, reload }: { cat: AdminCa
       </div>
       <Msg text={msg} />
 
-      <ul className="mt-3 divide-y divide-line border-y border-line">
-        {shown.map((it) => (
-          <ItemRow key={it.id} it={it} items={items} categories={view.categories} cloud={view.photoCloud} reload={reload} />
-        ))}
-        {shown.length === 0 && <li className="py-3 text-muted">{onlyMissing ? "Nothing missing here." : "No items yet."}</li>}
-      </ul>
+      {!collapsed && (
+        <>
+          {adding && (
+            <div className="mt-3">
+              <ItemEditor categories={view.categories} initial={{ categoryId: cat.id }} onDone={() => { setAdding(false); reload(); }} onCancel={() => setAdding(false)} />
+            </div>
+          )}
 
-      {adding ? (
-        <div className="mt-3"><ItemEditor categories={view.categories} initial={{ categoryId: cat.id }} onDone={() => { setAdding(false); reload(); }} onCancel={() => setAdding(false)} /></div>
-      ) : (
-        <button type="button" className="btn btn-primary mt-3 !min-h-[48px]" onClick={() => setAdding(true)}>Add an item to {cat.name}</button>
+          <ul className="mt-3 divide-y divide-line border-t border-line">
+            {shown.map((it) => (
+              <ItemRow key={it.id} it={it} items={items} categories={view.categories} cloud={view.photoCloud} reload={reload} />
+            ))}
+            {shown.length === 0 && <li className="py-4 text-sm text-muted">No items in this category yet.</li>}
+          </ul>
+
+          <OptionsEditor key={groupKey} catId={cat.id} catName={cat.name} group={group} onChanged={reload} />
+        </>
       )}
-
-      <OptionsEditor key={`opt-${cat.id}`} catId={cat.id} catName={cat.name} group={group} onChanged={reload} />
     </section>
   );
 }
 
 // ---- one item ----------------------------------------------------------------------------------
 
-function ItemRow({ it, items, categories, cloud, reload }: { it: AdminItem; items: AdminItem[]; categories: AdminCategory[]; cloud: string | null; reload: () => void }) {
+function ItemRow({
+  it,
+  items,
+  categories,
+  cloud,
+  reload,
+}: {
+  it: AdminItem;
+  items: AdminItem[];
+  categories: AdminCategory[];
+  cloud: string | null;
+  reload: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState("");
   const idx = items.findIndex((x) => x.id === it.id);
@@ -196,40 +374,92 @@ function ItemRow({ it, items, categories, cloud, reload }: { it: AdminItem; item
 
   return (
     <li className="py-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 items-start gap-3">
-          {rowImg && (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {rowImg ? (
             // eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 thumbnail
-            <img src={rowImg.src} alt="" width={64} height={48} className="h-12 w-16 shrink-0 rounded object-cover" />
+            <img src={rowImg.src} alt="" width={72} height={54} className="h-[54px] w-[72px] shrink-0 rounded-xl bg-surface-2 object-cover" />
+          ) : (
+            <div className="flex h-[54px] w-[72px] shrink-0 items-center justify-center rounded-xl bg-surface-2 text-xs text-muted">No img</div>
           )}
-          <div className="min-w-0">
-          <p className="font-bold">{it.name} <span className="font-normal text-muted">· {formatPenceExact(it.price)}</span></p>
-          <p className="mt-1 flex flex-wrap gap-1 text-xs">
-            {!it.visible && <span className="rounded bg-yellow-400 px-2 py-0.5 font-bold text-black">HIDDEN</span>}
-            {it.soldOut && <span className="rounded bg-red-500 px-2 py-0.5 font-bold text-white">SOLD OUT</span>}
-            {it.allergens === null && <span className="rounded border border-yellow-400 px-2 py-0.5 text-yellow-400">Allergens missing</span>}
-          </p>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-bold text-text">{it.name}</p>
+              <span className="rounded-full bg-brand/15 px-2.5 py-0.5 text-xs font-extrabold text-brand">{formatPenceExact(it.price)}</span>
+            </div>
+            {it.description && <p className="mt-0.5 line-clamp-1 text-xs text-muted">{it.description}</p>}
+            <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-bold">
+              {!it.visible && <span className="rounded-md bg-yellow-400 px-2 py-0.5 text-black">HIDDEN</span>}
+              {it.soldOut && <span className="rounded-md bg-red-500 px-2 py-0.5 text-white">SOLD OUT</span>}
+              {it.allergens === null && <span className="rounded-md border border-yellow-400/60 bg-yellow-400/10 px-2 py-0.5 text-yellow-300">Allergens missing</span>}
+            </div>
           </div>
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" className={btn} aria-label={`Move ${it.name} up`} disabled={idx === 0} onClick={() => move(-1)}>▲</button>
           <button type="button" className={btn} aria-label={`Move ${it.name} down`} disabled={idx === items.length - 1} onClick={() => move(1)}>▼</button>
-          <button type="button" className={btn} aria-pressed={it.soldOut} onClick={() => flag({ soldOut: !it.soldOut })}>{it.soldOut ? "Back in stock" : "Sold out"}</button>
-          <button type="button" className={btn} aria-pressed={!it.visible} onClick={() => flag({ visible: !it.visible })}>{it.visible ? "Hide" : "Show"}</button>
-          <button type="button" className={btn} aria-expanded={editing} onClick={() => setEditing((e) => !e)}>{editing ? "Close" : "Edit"}</button>
+          <button
+            type="button"
+            className={`btn !min-h-[40px] !rounded-xl !px-3 !py-1.5 text-xs font-bold ${
+              it.soldOut ? "border-red-500/60 bg-red-500/15 text-red-300" : "btn-ghost"
+            }`}
+            aria-pressed={it.soldOut}
+            onClick={() => flag({ soldOut: !it.soldOut })}
+          >
+            {it.soldOut ? "Back in stock" : "Sold out"}
+          </button>
+          <button type="button" className={btn} aria-pressed={!it.visible} onClick={() => flag({ visible: !it.visible })}>
+            {it.visible ? "Hide" : "Show"}
+          </button>
+          <button
+            type="button"
+            className={`btn !min-h-[40px] !rounded-xl !px-3.5 !py-1.5 text-xs font-bold ${editing ? "btn-primary" : "btn-ghost"}`}
+            aria-expanded={editing}
+            onClick={() => setEditing((e) => !e)}
+          >
+            {editing ? "Close" : "Edit"}
+          </button>
         </div>
       </div>
       <Msg text={msg} />
       {editing && (
-        <div className="mt-3"><ItemEditor categories={categories} item={it} cloud={cloud} onPhotoChanged={reload} onDone={() => { setEditing(false); reload(); }} onCancel={() => setEditing(false)} /></div>
+        <div className="mt-3">
+          <ItemEditor categories={categories} item={it} cloud={cloud} onPhotoChanged={reload} onDone={() => { setEditing(false); reload(); }} onCancel={() => setEditing(false)} />
+        </div>
       )}
     </li>
   );
 }
 
-type Draft = { name: string; description: string; price: string; categoryId: number; confirmed: boolean; allergens: string[]; tags: string[]; soldOut: boolean; visible: boolean };
+type Draft = {
+  name: string;
+  description: string;
+  price: string;
+  categoryId: number;
+  confirmed: boolean;
+  allergens: string[];
+  tags: string[];
+  soldOut: boolean;
+  visible: boolean;
+};
 
-function ItemEditor({ categories, item, initial, cloud = null, onDone, onCancel, onPhotoChanged }: { categories: AdminCategory[]; item?: AdminItem; initial?: { categoryId: number }; cloud?: string | null; onDone: () => void; onCancel: () => void; onPhotoChanged?: () => void }) {
+function ItemEditor({
+  categories,
+  item,
+  initial,
+  cloud = null,
+  onDone,
+  onCancel,
+  onPhotoChanged,
+}: {
+  categories: AdminCategory[];
+  item?: AdminItem;
+  initial?: { categoryId: number };
+  cloud?: string | null;
+  onDone: () => void;
+  onCancel: () => void;
+  onPhotoChanged?: () => void;
+}) {
   const [d, setD] = useState<Draft>({
     name: item?.name ?? "",
     description: item?.description ?? "",
@@ -249,7 +479,6 @@ function ItemEditor({ categories, item, initial, cloud = null, onDone, onCancel,
   async function save() {
     const price = parsePounds(d.price);
     if (price === null || price < 1) return setMsg("Enter the price in pounds, like 7.99.");
-    // A typo like 79.9 for 7.99 is the costliest mistake here: ask when the price jumps or collapses.
     if (item && (price > item.price * 3 || price * 3 < item.price) && !window.confirm(`The price changes from ${formatPenceExact(item.price)} to ${formatPenceExact(price)}. Is that right?`)) return;
     const body = {
       name: d.name,
@@ -277,41 +506,63 @@ function ItemEditor({ categories, item, initial, cloud = null, onDone, onCancel,
 
   const id = `item-${item?.id ?? "new"}-${d.categoryId}`;
   return (
-    <div className="space-y-4 rounded-lg border border-line bg-surface p-3">
-      <h3 className="font-bold">{item ? `Edit ${item.name}` : "New item"}</h3>
-      <label className="block font-bold">Name<input className={`${field} mt-1 block w-full font-normal`} value={d.name} maxLength={100} onChange={(e) => set({ name: e.target.value })} /></label>
-      <label className="block font-bold">Description<textarea className={`${field} mt-1 block w-full font-normal`} rows={3} value={d.description} maxLength={600} onChange={(e) => set({ description: e.target.value })} /></label>
-      <div className="grid grid-cols-2 gap-3">
-        <label className="block font-bold">Price (£)<input inputMode="decimal" className={`${field} mt-1 block w-full font-normal`} value={d.price} placeholder="7.99" onChange={(e) => set({ price: e.target.value })} /></label>
-        <label className="block font-bold">Category
+    <div className="space-y-4 rounded-2xl border border-brand/40 bg-ink/60 p-4">
+      <h3 className="font-display text-xl text-brand">{item ? `Edit ${item.name}` : "New menu item"}</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm font-bold sm:col-span-2">
+          Name
+          <input className={`${field} mt-1 block w-full font-normal`} value={d.name} maxLength={100} onChange={(e) => set({ name: e.target.value })} />
+        </label>
+        <label className="block text-sm font-bold sm:col-span-2">
+          Description
+          <textarea className={`${field} mt-1 block w-full font-normal`} rows={2} value={d.description} maxLength={600} onChange={(e) => set({ description: e.target.value })} />
+        </label>
+        <label className="block text-sm font-bold">
+          Price (£)
+          <input inputMode="decimal" className={`${field} mt-1 block w-full font-normal`} value={d.price} placeholder="7.99" onChange={(e) => set({ price: e.target.value })} />
+        </label>
+        <label className="block text-sm font-bold">
+          Category
           <select className={`${field} mt-1 block w-full font-normal`} value={d.categoryId} onChange={(e) => set({ categoryId: Number(e.target.value) })}>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
       </div>
 
-      {item ? <PhotoFields item={item} cloud={cloud} onChanged={() => onPhotoChanged?.()} /> : <p className="text-sm text-muted">Save the item first, then you can add a photo.</p>}
+      {item ? (
+        <PhotoFields key={`${item.id}-${item.photo ?? ""}-${item.photoAlt ?? ""}`} item={item} cloud={cloud} onChanged={() => onPhotoChanged?.()} />
+      ) : (
+        <p className="text-sm text-muted">Save the item first, then you can upload a photo.</p>
+      )}
 
       <AllergenFields id={id} confirmed={d.confirmed} selected={d.allergens} subject="this item" onChange={(p) => set(p)} />
 
       <fieldset>
-        <legend className="font-bold">Tags</legend>
+        <legend className="text-sm font-bold">Dietary tags</legend>
         <div className="mt-1 flex flex-wrap gap-x-4">
           {DIETARY_TAGS.map((t) => (
-            <label key={t.key} className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={d.tags.includes(t.key)} onChange={() => set({ tags: toggle(d.tags, t.key) })} /> {t.label}</label>
+            <label key={t.key} className="flex min-h-[42px] items-center gap-2 text-sm">
+              <input type="checkbox" className="h-5 w-5" checked={d.tags.includes(t.key)} onChange={() => set({ tags: toggle(d.tags, t.key) })} /> {t.label}
+            </label>
           ))}
         </div>
       </fieldset>
 
       <div className="flex flex-wrap gap-x-6">
-        <label className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={d.visible} onChange={(e) => set({ visible: e.target.checked })} /> Shown on the menu</label>
-        <label className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={d.soldOut} onChange={(e) => set({ soldOut: e.target.checked })} /> Sold out</label>
+        <label className="flex min-h-[42px] items-center gap-2 text-sm">
+          <input type="checkbox" className="h-5 w-5" checked={d.visible} onChange={(e) => set({ visible: e.target.checked })} /> Shown on the menu
+        </label>
+        <label className="flex min-h-[42px] items-center gap-2 text-sm">
+          <input type="checkbox" className="h-5 w-5" checked={d.soldOut} onChange={(e) => set({ soldOut: e.target.checked })} /> Sold out
+        </label>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn btn-primary !min-h-[48px]" disabled={busy} onClick={save}>{busy ? "Saving…" : item ? "Save changes" : "Add item"}</button>
-        <button type="button" className={btn} onClick={onCancel}>Cancel</button>
-        {item && <button type="button" className={btn} onClick={remove}>Delete</button>}
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button type="button" className="btn btn-primary !min-h-[46px] !rounded-xl" disabled={busy} onClick={save}>
+          {busy ? "Saving…" : item ? "Save changes" : "Add item"}
+        </button>
+        <button type="button" className="btn btn-ghost !min-h-[46px] !rounded-xl" onClick={onCancel}>Cancel</button>
+        {item && <button type="button" className="btn btn-ghost !min-h-[46px] !rounded-xl text-red-300 hover:border-red-400" onClick={remove}>Delete item</button>}
       </div>
       <Msg text={msg} />
     </div>
@@ -322,10 +573,21 @@ function ItemEditor({ categories, item, initial, cloud = null, onDone, onCancel,
 
 type OptRow = { name: string; price: string; confirmed: boolean; allergens: string[] };
 type OptDraft = { name: string; required: boolean; minPicks: string; maxPicks: string; options: OptRow[] };
-const newOpt = (): OptRow => ({ name: "", price: "0.00", confirmed: false, allergens: [] }); // allergens are NEVER pre-confirmed
+const newOpt = (): OptRow => ({ name: "", price: "0.00", confirmed: false, allergens: [] });
 const toDraft = (g: AdminOptionGroup | null): OptDraft =>
   g
-    ? { name: g.name, required: g.required, minPicks: String(g.minPicks), maxPicks: String(g.maxPicks), options: g.options.map((o) => ({ name: o.name, price: penceToInput(o.priceChange), confirmed: o.allergens !== null, allergens: o.allergens ?? [] })) }
+    ? {
+        name: g.name,
+        required: g.required,
+        minPicks: String(g.minPicks),
+        maxPicks: String(g.maxPicks),
+        options: g.options.map((o) => ({
+          name: o.name,
+          price: penceToInput(o.priceChange),
+          confirmed: o.allergens !== null,
+          allergens: o.allergens ?? [],
+        })),
+      }
     : { name: "", required: false, minPicks: "0", maxPicks: "1", options: [newOpt()] };
 
 function OptionsEditor({ catId, catName, group, onChanged }: { catId: number; catName: string; group: AdminOptionGroup | null; onChanged: () => void }) {
@@ -335,7 +597,11 @@ function OptionsEditor({ catId, catName, group, onChanged }: { catId: number; ca
   const [busy, setBusy] = useState(false);
 
   async function save() {
-    const options = d.options.map((o) => ({ name: o.name, priceChange: parsePounds(o.price), allergens: o.confirmed ? ALLERGENS.map((a) => a.key).filter((k) => o.allergens.includes(k)) : null }));
+    const options = d.options.map((o) => ({
+      name: o.name,
+      priceChange: parsePounds(o.price),
+      allergens: o.confirmed ? ALLERGENS.map((a) => a.key).filter((k) => o.allergens.includes(k)) : null,
+    }));
     if (options.some((o) => o.priceChange === null)) return setMsg({ text: "Enter each extra price in pounds, like 3.49 (or 0 for no charge)." });
     const min = Number(d.minPicks);
     const max = Number(d.maxPicks);
@@ -360,39 +626,52 @@ function OptionsEditor({ catId, catName, group, onChanged }: { catId: number; ca
   const setOpt = (i: number, p: Partial<OptRow>) => setD((x) => ({ ...x, options: x.options.map((o, n) => (n === i ? { ...o, ...p } : o)) }));
 
   return (
-    <div className="mt-4 border-t border-line pt-3">
+    <div className="mt-3 border-t border-line pt-3">
       <button type="button" className={btn} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {group ? `Options: ${group.name} (${group.options.length})` : "Add options (like “Make it a Meal”)"}
+        {group ? `Meal / add-on options: ${group.name} (${group.options.length})` : "+ Add category options (e.g. Make it a Meal)"}
       </button>
       {open && (
-        <div className="mt-3 space-y-3 rounded-lg border border-line bg-surface p-3">
-          <p className="text-sm text-muted">Options apply to every item in {catName}. A category has one option group. Customers choose between the minimum and maximum number of options.</p>
-          <label className="block font-bold">Group name<input className={`${field} mt-1 block w-full font-normal`} value={d.name} maxLength={60} placeholder="Make it a Meal" onChange={(e) => setD({ ...d, name: e.target.value })} /></label>
-          <label className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={d.required} onChange={(e) => setD({ ...d, required: e.target.checked })} /> Customers must choose one</label>
+        <div className="mt-3 space-y-3 rounded-2xl border border-line bg-ink/60 p-4">
+          <p className="text-xs text-muted">Options apply to every item in {catName}. Customers pick between the minimum and maximum number of choices.</p>
+          <label className="block text-sm font-bold">
+            Group name
+            <input className={`${field} mt-1 block w-full font-normal`} value={d.name} maxLength={60} placeholder="Make it a Meal" onChange={(e) => setD({ ...d, name: e.target.value })} />
+          </label>
+          <label className="flex min-h-[42px] items-center gap-2 text-sm">
+            <input type="checkbox" className="h-5 w-5" checked={d.required} onChange={(e) => setD({ ...d, required: e.target.checked })} /> Customers must choose one
+          </label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="block font-bold">Fewest to pick<input inputMode="numeric" className={`${field} mt-1 block w-full font-normal`} value={d.minPicks} onChange={(e) => setD({ ...d, minPicks: e.target.value })} /></label>
-            <label className="block font-bold">Most to pick<input inputMode="numeric" className={`${field} mt-1 block w-full font-normal`} value={d.maxPicks} onChange={(e) => setD({ ...d, maxPicks: e.target.value })} /></label>
+            <label className="block text-sm font-bold">Fewest to pick<input inputMode="numeric" className={`${field} mt-1 block w-full font-normal`} value={d.minPicks} onChange={(e) => setD({ ...d, minPicks: e.target.value })} /></label>
+            <label className="block text-sm font-bold">Most to pick<input inputMode="numeric" className={`${field} mt-1 block w-full font-normal`} value={d.maxPicks} onChange={(e) => setD({ ...d, maxPicks: e.target.value })} /></label>
           </div>
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {d.options.map((o, i) => (
-              <li key={i} className="space-y-2 rounded-lg border border-line p-2">
+              <li key={i} className="space-y-2 rounded-xl border border-line bg-surface p-3">
                 <div className="flex flex-wrap items-end gap-2">
-                  <label className="grow text-sm text-muted">Option<input className={`${field} mt-1 block w-full`} value={o.name} maxLength={60} placeholder="Regular meal (fries + drink)" onChange={(e) => setOpt(i, { name: e.target.value })} /></label>
-                  <label className="w-28 text-sm text-muted">Extra (£)<input inputMode="decimal" className={`${field} mt-1 block w-full`} value={o.price} onChange={(e) => setOpt(i, { price: e.target.value })} /></label>
-                  <button type="button" className={btn} aria-label={`Remove option ${i + 1}`} onClick={() => setD((x) => ({ ...x, options: x.options.filter((_, n) => n !== i) }))}>Remove</button>
+                  <label className="min-w-[160px] flex-1 text-xs font-bold text-muted">
+                    Option
+                    <input className={`${field} mt-1 block w-full font-normal`} value={o.name} maxLength={60} placeholder="Regular meal (fries + drink)" onChange={(e) => setOpt(i, { name: e.target.value })} />
+                  </label>
+                  <label className="w-28 text-xs font-bold text-muted">
+                    Extra (£)
+                    <input inputMode="decimal" className={`${field} mt-1 block w-full font-normal`} value={o.price} onChange={(e) => setOpt(i, { price: e.target.value })} />
+                  </label>
+                  <button type="button" className={btn} aria-label={`Remove option ${i + 1}`} onClick={() => setD((x) => ({ ...x, options: x.options.filter((_, n) => n !== i) }))}>
+                    Remove
+                  </button>
                 </div>
-                <details open>
-                  <summary className={`cursor-pointer text-sm font-bold ${o.confirmed ? "" : "text-yellow-400"}`}>
-                    Allergens: {o.confirmed ? (o.allergens.length ? ALLERGENS.filter((a) => o.allergens.includes(a.key)).map((a) => a.label).join(", ") : "none of the 14 (confirmed)") : "NOT ENTERED YET"}
+                <details>
+                  <summary className={`cursor-pointer text-xs font-bold ${o.confirmed ? "text-muted" : "text-yellow-300"}`}>
+                    Allergens: {o.confirmed ? (o.allergens.length ? ALLERGENS.filter((a) => o.allergens.includes(a.key)).map((a) => a.label).join(", ") : "none of the 14 (confirmed)") : "NOT ENTERED YET — tap to set"}
                   </summary>
-                  <AllergenFields id={`opt${i}`} confirmed={o.confirmed} selected={o.allergens} subject="this option" onChange={(p) => setOpt(i, p)} />
+                  <AllergenFields id={`cat-${catId}-opt-${i}`} confirmed={o.confirmed} selected={o.allergens} subject="this option" onChange={(p) => setOpt(i, p)} />
                 </details>
               </li>
             ))}
           </ul>
-          <button type="button" className={btn} onClick={() => setD((x) => ({ ...x, options: [...x.options, newOpt()] }))}>Add an option</button>
+          <button type="button" className={btn} onClick={() => setD((x) => ({ ...x, options: [...x.options, newOpt()] }))}>+ Add another option</button>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-primary !min-h-[48px]" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save options"}</button>
+            <button type="button" className="btn btn-primary !min-h-[44px] !rounded-xl text-sm" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save options"}</button>
             {group && <button type="button" className={btn} onClick={remove}>Remove options</button>}
           </div>
           <Msg text={msg.text} good={msg.good} />
@@ -402,31 +681,56 @@ function OptionsEditor({ catId, catName, group, onChanged }: { catId: number; ca
   );
 }
 
-/** The explicit "not entered / confirmed" choice plus the 14 tick boxes, for an item or an option. Nothing is ever pre-ticked or pre-confirmed. */
 const toggleKey = (list: string[], k: string) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
-function AllergenFields({ id, confirmed, selected, subject, onChange }: { id: string; confirmed: boolean; selected: string[]; subject: string; onChange: (p: { confirmed?: boolean; allergens?: string[] }) => void }) {
+
+function AllergenFields({
+  id,
+  confirmed,
+  selected,
+  subject,
+  onChange,
+}: {
+  id: string;
+  confirmed: boolean;
+  selected: string[];
+  subject: string;
+  onChange: (p: { confirmed?: boolean; allergens?: string[] }) => void;
+}) {
   return (
-    <fieldset className="mt-1">
-      <legend className="font-bold">Allergens (the 14 the law requires)</legend>
-      <div className="mt-1 space-y-1">
-        <label className="flex min-h-[44px] items-center gap-2"><input type="radio" name={`${id}-conf`} className="h-5 w-5" checked={!confirmed} onChange={() => onChange({ confirmed: false })} /> Not entered yet (the site says “please ask”, and shows no allergen claim)</label>
-        <label className="flex min-h-[44px] items-center gap-2"><input type="radio" name={`${id}-conf`} className="h-5 w-5" checked={confirmed} onChange={() => onChange({ confirmed: true })} /> I have checked: tick everything {subject} contains</label>
+    <fieldset className="mt-2 rounded-xl border border-line bg-surface p-3">
+      <legend className="px-1 text-sm font-bold">Allergens (UK 14)</legend>
+      <div className="space-y-1 text-sm">
+        <label className="flex min-h-[40px] items-center gap-2">
+          <input type="radio" name={`${id}-conf`} className="h-4 w-4" checked={!confirmed} onChange={() => onChange({ confirmed: false })} />
+          <span>Not entered yet (site asks customer to check before ordering)</span>
+        </label>
+        <label className="flex min-h-[40px] items-center gap-2">
+          <input type="radio" name={`${id}-conf`} className="h-4 w-4" checked={confirmed} onChange={() => onChange({ confirmed: true })} />
+          <span>Confirmed — tick everything {subject} contains</span>
+        </label>
       </div>
       {confirmed && (
         <>
-          <div className="mt-2 grid gap-1 sm:grid-cols-2">
+          <div className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
             {ALLERGENS.map((a) => (
-              <label key={a.key} className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={selected.includes(a.key)} onChange={() => onChange({ allergens: toggleKey(selected, a.key) })} /> {a.label}</label>
+              <label key={a.key} className="flex min-h-[38px] items-center gap-2">
+                <input type="checkbox" className="h-4 w-4" checked={selected.includes(a.key)} onChange={() => onChange({ allergens: toggleKey(selected, a.key) })} />
+                <span>{a.label}</span>
+              </label>
             ))}
           </div>
-          {selected.length === 0 && <p className="mt-1 text-sm text-yellow-400">Nothing ticked means “contains none of the 14”, and the website will say so. Only confirm that if you have checked every ingredient{subject === "this option" ? " in this option" : ""}.</p>}
+          {selected.length === 0 && (
+            <p className="mt-2 text-xs text-yellow-300">
+              Nothing ticked means “contains none of the 14”. Only confirm that if you have checked every ingredient{subject === "this option" ? " in this option" : ""}.
+            </p>
+          )}
         </>
       )}
     </fieldset>
   );
 }
 
-/** Resize and center-crop a photo to 800x600 WebP in-browser for built-in DB storage when Cloudinary is not configured. */
+/** Resize and center-crop a photo to 480x360 WebP in-browser for built-in DB storage when Cloudinary is not configured. */
 async function prepareLocalPhoto(file: File): Promise<File> {
   if (typeof document === "undefined") return file;
   const bitmap = await createImageBitmap(file);
@@ -460,7 +764,6 @@ async function prepareLocalPhoto(file: File): Promise<File> {
   }
 }
 
-/** Upload, describe or remove one item's photo. Uses Cloudinary when configured, or built-in DB storage otherwise. */
 function PhotoFields({ item, cloud, onChanged }: { item: AdminItem; cloud: string | null; onChanged: () => void }) {
   const [alt, setAlt] = useState(item.photoAlt ?? "");
   const [msg, setMsg] = useState<{ text: string; good?: boolean }>({ text: "" });
@@ -514,32 +817,54 @@ function PhotoFields({ item, cloud, onChanged }: { item: AdminItem; cloud: strin
     } else setMsg({ text: failMessage(o) });
   }
   return (
-    <fieldset>
-      <legend className="font-bold">Photo</legend>
-      <div className="mt-1 space-y-2">
+    <fieldset className="rounded-xl border border-line bg-surface p-3">
+      <legend className="px-1 text-sm font-bold">Item Photo</legend>
+      <div className="flex flex-wrap items-start gap-4">
         {resolved ? (
-          <div>
+          <div className="shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 preview */}
-            <img src={resolved.src} srcSet={resolved.srcSet} sizes="320px" alt={resolved.alt} width={320} height={240} className="aspect-[4/3] w-80 max-w-full rounded-lg object-cover" />
-            {resolved.source === "builtin" && <p className="mt-1 text-xs text-muted">Using built-in photo. Upload a file below to replace it.</p>}
+            <img src={resolved.src} srcSet={resolved.srcSet} sizes="180px" alt={resolved.alt} width={180} height={135} className="aspect-[4/3] w-40 rounded-xl object-cover" />
+            <p className="mt-1 text-[11px] font-bold text-muted">
+              {resolved.source === "builtin" ? "Built-in photo" : resolved.source === "local" ? "Custom uploaded photo" : "Cloudinary photo"}
+            </p>
           </div>
         ) : (
-          <p className="text-sm text-muted">No photo yet. The menu shows this item without one.</p>
+          <p className="text-sm text-muted">No photo yet.</p>
         )}
-        <label className="block text-sm text-muted">
-          {resolved ? "Replace the photo" : "Add a photo"} (JPEG, PNG or WebP{cloud ? `, at least ${MIN_SOURCE.width} x ${MIN_SOURCE.height} pixels` : ""})
-          <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="mt-1 block min-h-[48px] w-full" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
-        </label>
-        <label className="block text-sm text-muted">
-          Describe the photo for people who cannot see it (leave blank to use the item name)
-          <input className={`${field} mt-1 block w-full`} value={alt} maxLength={MAX_ALT_LENGTH} placeholder="Double smash burger with melted cheese on a toasted bun" onChange={(e) => setAlt(e.target.value)} />
-        </label>
-        <div className="flex flex-wrap gap-2">
-          {hasCustom && <button type="button" className={btn} disabled={busy} onClick={saveAlt}>Save description</button>}
-          {hasCustom && <button type="button" className={btn} disabled={busy} onClick={remove}>Remove custom photo</button>}
+        <div className="min-w-[200px] flex-1 space-y-2.5">
+          <label className="block text-xs font-bold text-muted">
+            {resolved ? "Upload new photo" : "Add a photo"} (JPEG, PNG or WebP{cloud ? `, min ${MIN_SOURCE.width}×${MIN_SOURCE.height}` : ""})
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={busy}
+              className="mt-1 block min-h-[42px] w-full text-sm text-text"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void upload(f);
+              }}
+            />
+          </label>
+          <label className="block text-xs font-bold text-muted">
+            Photo alt description (optional)
+            <input
+              className={`${field} mt-1 block w-full font-normal`}
+              value={alt}
+              maxLength={MAX_ALT_LENGTH}
+              placeholder="Double smash burger with melted cheese on a toasted bun"
+              onChange={(e) => setAlt(e.target.value)}
+            />
+          </label>
+          {hasCustom && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={btn} disabled={busy} onClick={saveAlt}>Save description</button>
+              <button type="button" className={btn} disabled={busy} onClick={remove}>Remove custom photo</button>
+            </div>
+          )}
         </div>
-        <Msg text={msg.text} good={msg.good} />
       </div>
+      <Msg text={msg.text} good={msg.good} />
     </fieldset>
   );
 }

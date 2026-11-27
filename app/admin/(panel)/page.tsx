@@ -2,18 +2,24 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { OrderBoard } from "@/components/admin/order-board";
 import { requireAdminPage } from "@/lib/admin/page-auth";
+import { can } from "@/lib/auth/rbac";
 
-export const metadata: Metadata = { title: "Order board" };
+export const metadata: Metadata = { title: "Live orders" };
 
 export default function BoardPage() {
   return (
-    <Suspense fallback={<p className="p-4 text-muted" role="status">Loading…</p>}>
+    <Suspense fallback={<p className="p-6 text-muted" role="status">Loading order board…</p>}>
       <Board />
     </Suspense>
   );
 }
 
 async function Board() {
-  await requireAdminPage("orders.view"); // authorised here as well as in the layout and the API
-  return <OrderBoard />;
+  const user = await requireAdminPage("orders.view"); // authorised here as well as in the layout and the API
+  return (
+    <OrderBoard
+      canReports={can(user.role, "reports.view")}
+      canHistory={can(user.role, "orders.history")}
+    />
+  );
 }

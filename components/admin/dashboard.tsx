@@ -4,19 +4,17 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatPenceExact } from "@/lib/money";
 import type { Dashboard } from "@/lib/admin/dashboard";
-import { api, failMessage } from "./ui";
+import { api, card, failMessage, PageHeader } from "./ui";
 
-// Today so far and the last 7 trading days (R9.12). The same numbers as the
-// daily sales email. Refreshes every 30 seconds.
+const dayLabel = (d: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00Z`));
 
-const dayLabel = (d: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00Z`));
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Stat({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {
   return (
-    <div className="rounded-xl border border-line bg-surface p-3">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="font-display text-4xl leading-tight">{value}</p>
-      {sub && <p className="text-sm text-muted">{sub}</p>}
+    <div className="rounded-2xl border border-line bg-surface p-4">
+      <p className="text-xs font-bold uppercase tracking-wider text-muted">{label}</p>
+      <p className={`mt-1.5 font-display text-3xl leading-none sm:text-4xl ${accent ? "text-brand" : "text-text"}`}>{value}</p>
+      {sub && <p className="mt-1 text-xs text-muted">{sub}</p>}
     </div>
   );
 }
@@ -44,73 +42,129 @@ export function DashboardView() {
     };
   }, []);
 
-  if (!data) return error ? <p role="alert" className="p-4 text-red-400">{error} <Link href="/admin/login" className="underline">Sign in</Link></p> : <p className="p-4 text-muted" role="status">Loading…</p>;
+  if (!data) {
+    return error ? (
+      <div className="p-6">
+        <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-red-300">
+          {error} <Link href="/admin/login" className="underline">Sign in</Link>
+        </p>
+      </div>
+    ) : (
+      <p className="p-6 text-muted" role="status">Loading sales reports…</p>
+    );
+  }
   const t = data.today.totals;
   const max = Math.max(1, ...data.days.map((d) => d.revenue));
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 px-4 pb-20 pt-6">
-      <div>
-        <h1 className="font-display text-4xl">Reports</h1>
-        <p className="text-sm text-muted">The same figures as the daily sales email. A “day” runs from opening to closing, so a late-night shift counts as the day it started.</p>
-        {error && <p role="alert" className="mt-2 text-red-400">Could not refresh: {error}</p>}
-      </div>
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-5 sm:px-6 sm:py-6">
+      <PageHeader
+        title="Sales Reports"
+        subtitle="Live trading figures matching the daily sales email. Auto-refreshes every 30 seconds."
+        action={
+          <Link href="/admin/history" className="btn btn-ghost !min-h-[44px] !rounded-xl text-sm">
+            Order history →
+          </Link>
+        }
+      />
+      {error && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">Could not refresh: {error}</p>}
 
-      <section aria-labelledby="today-h">
-        <h2 id="today-h" className="font-display text-3xl">Today so far <span className="text-lg text-muted">· {dayLabel(data.today.day)}</span></h2>
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <section aria-labelledby="today-h" className="space-y-4">
+        <h2 id="today-h" className="font-display text-2xl sm:text-3xl">
+          Today so far <span className="font-sans text-sm font-normal text-muted">· {dayLabel(data.today.day)}</span>
+        </h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Stat label="Orders" value={String(t.orders)} />
-          <Stat label="Revenue" value={formatPenceExact(t.revenue)} />
+          <Stat label="Revenue" value={formatPenceExact(t.revenue)} accent />
           <Stat label="Average order" value={t.orders ? formatPenceExact(t.average) : "–"} />
         </div>
-        <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-          {([
-            ["Paid online (card)", `${t.card.orders} · ${formatPenceExact(t.card.revenue)}`],
-            ["Cash", `${t.cash.orders} · ${formatPenceExact(t.cash.revenue)}`],
-            ["Delivery", `${t.delivery.orders} · ${formatPenceExact(t.delivery.revenue)}`],
-            ["Collection", `${t.collection.orders} · ${formatPenceExact(t.collection.revenue)}`],
-            ["Discounts given", formatPenceExact(t.discounts)],
-            ["Delivery fees", formatPenceExact(t.deliveryFees)],
-          ] as const).map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-4 border-b border-line py-1"><dt className="text-muted">{k}</dt><dd className="font-bold">{v}</dd></div>
-          ))}
-        </dl>
-        {t.topItems.length > 0 && (
-          <div className="mt-4">
-            <h3 className="font-bold">Top items today</h3>
-            <ol className="mt-1 list-decimal space-y-0.5 pl-5">{t.topItems.map((i) => <li key={i.name}>{i.name}: {i.quantity} sold, {formatPenceExact(i.revenue)}</li>)}</ol>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className={card}>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted">Payment &amp; channel breakdown</h3>
+            <dl className="mt-3 divide-y divide-line text-sm">
+              {([
+                ["Paid online (card)", `${t.card.orders} · ${formatPenceExact(t.card.revenue)}`],
+                ["Cash", `${t.cash.orders} · ${formatPenceExact(t.cash.revenue)}`],
+                ["Delivery", `${t.delivery.orders} · ${formatPenceExact(t.delivery.revenue)}`],
+                ["Collection", `${t.collection.orders} · ${formatPenceExact(t.collection.revenue)}`],
+                ["Discounts given", formatPenceExact(t.discounts)],
+                ["Delivery fees", formatPenceExact(t.deliveryFees)],
+              ] as const).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 py-2">
+                  <dt className="text-muted">{k}</dt>
+                  <dd className="font-bold text-text">{v}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-        )}
+
+          <div className={card}>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted">Top sellers today</h3>
+            {t.topItems.length > 0 ? (
+              <ol className="mt-3 divide-y divide-line text-sm">
+                {t.topItems.map((i, idx) => (
+                  <li key={i.name} className="flex items-center justify-between gap-3 py-2">
+                    <span className="truncate font-bold">
+                      <span className="mr-2 text-brand">{idx + 1}.</span>
+                      {i.name}
+                    </span>
+                    <span className="shrink-0 text-muted">
+                      {i.quantity} sold · <strong className="text-text">{formatPenceExact(i.revenue)}</strong>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-3 text-sm text-muted">No completed orders recorded yet today.</p>
+            )}
+          </div>
+        </div>
+
         {(t.rejected > 0 || t.cancelled > 0 || t.refunded.orders > 0) && (
-          <p className="mt-3 text-sm text-muted">
-            {[t.rejected ? `${t.rejected} rejected` : "", t.cancelled ? `${t.cancelled} unpaid card order${t.cancelled === 1 ? "" : "s"} expired` : "", t.refunded.orders ? `${t.refunded.orders} refunded (${formatPenceExact(t.refunded.revenue)})` : ""].filter(Boolean).join(" · ")} (not counted above)
+          <p className="rounded-xl border border-line bg-surface px-4 py-2.5 text-xs text-muted">
+            Not counted above:{" "}
+            {[
+              t.rejected ? `${t.rejected} rejected` : "",
+              t.cancelled ? `${t.cancelled} unpaid card expired` : "",
+              t.refunded.orders ? `${t.refunded.orders} refunded (${formatPenceExact(t.refunded.revenue)})` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         )}
       </section>
 
-      <section aria-labelledby="week-h">
-        <h2 id="week-h" className="font-display text-3xl">Last 7 days</h2>
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Stat label="Orders" value={String(data.week.orders)} />
-          <Stat label="Revenue" value={formatPenceExact(data.week.revenue)} sub={`${formatPenceExact(data.week.averagePerDay)} a day`} />
+      <section aria-labelledby="week-h" className="space-y-4">
+        <h2 id="week-h" className="font-display text-2xl sm:text-3xl">Last 7 trading days</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Stat label="7-day orders" value={String(data.week.orders)} />
+          <Stat label="7-day revenue" value={formatPenceExact(data.week.revenue)} sub={`${formatPenceExact(data.week.averagePerDay)} / day`} accent />
           <Stat label="Best day" value={data.week.bestDay ? formatPenceExact(data.week.bestDay.revenue) : "–"} sub={data.week.bestDay ? dayLabel(data.week.bestDay.day) : undefined} />
         </div>
-        <ul className="mt-4 space-y-2" aria-label="Revenue by day">
-          {[...data.days].reverse().map((d) => (
-            <li key={d.day} className={`rounded-lg border p-2 ${d.day === data.today.day ? "border-brand" : "border-line"}`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-bold">{dayLabel(d.day)}{d.day === data.today.day ? " (today)" : ""}</span>
-                <span className="text-sm">{d.orders} order{d.orders === 1 ? "" : "s"} · <strong>{formatPenceExact(d.revenue)}</strong>{d.orders > 0 ? ` · avg ${formatPenceExact(d.average)}` : ""}</span>
-              </div>
-              <div className="mt-1 h-2 rounded bg-surface-2" role="img" aria-label={`${formatPenceExact(d.revenue)} of ${formatPenceExact(max)} best day`}>
-                <div className="h-2 rounded bg-brand" style={{ width: `${Math.round((d.revenue / max) * 100)}%` }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
 
-      <p><Link href="/admin/history" className="btn btn-ghost">See order history</Link></p>
+        <div className={card}>
+          <ul className="space-y-3" aria-label="Revenue by day">
+            {[...data.days].reverse().map((d) => (
+              <li key={d.day} className={`rounded-xl border p-3 ${d.day === data.today.day ? "border-brand bg-brand/5" : "border-line bg-ink/40"}`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                  <span className="font-bold">
+                    {dayLabel(d.day)}
+                    {d.day === data.today.day && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-[10px] font-extrabold text-black">TODAY</span>}
+                  </span>
+                  <span>
+                    {d.orders} order{d.orders === 1 ? "" : "s"} · <strong className="text-brand">{formatPenceExact(d.revenue)}</strong>
+                    {d.orders > 0 ? <span className="text-muted"> · avg {formatPenceExact(d.average)}</span> : ""}
+                  </span>
+                </div>
+                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-2" role="img" aria-label={`${formatPenceExact(d.revenue)} of ${formatPenceExact(max)} best day`}>
+                  <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.round((d.revenue / max) * 100)}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
     </div>
   );
 }

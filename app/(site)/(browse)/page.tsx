@@ -22,7 +22,7 @@ import { getLiveZones } from "@/lib/zones-public";
 import { DIETARY_TAGS } from "@/lib/menu-constants";
 import { fullAddress, mapsLinkFor, phoneDisplay, telHref } from "@/lib/contact-format";
 import { getPhotoCloudName } from "@/lib/photos";
-import { bannerSrcSet, bannerUrl, photoUrl } from "@/lib/photos/keys";
+import { bannerSrcSet, bannerUrl, isLocalPhotoId, localPhotoUrl, photoUrl } from "@/lib/photos/keys";
 import { shop } from "@/lib/shop";
 
 export const metadata: Metadata = pageMetadata({
@@ -50,11 +50,13 @@ export default async function Home() {
   const timetable = weekTimetable(hours);
   const photoCloud = getPhotoCloudName();
 
-  // Hero picture (R5.1, R10.5): the image uploaded in Settings (Home page images, hero), else our
-  // built-in dark studio burger hero background (`/images/hero-bg.webp`, 1600x900).
-  const heroBg = photoCloud && home.hero ? home.hero : null;
+  // Hero picture (R5.1, R10.5): the image uploaded in Settings (Home page images, hero — Cloudinary or built-in DB),
+  // else our built-in dark studio burger hero background (`/images/hero-bg.webp`, 1600x900).
+  const heroLocal = home.hero && isLocalPhotoId(home.hero.key) ? localPhotoUrl(home.hero.key) : null;
+  const heroBg = !heroLocal && photoCloud && home.hero ? home.hero : null;
   const HERO_SIZES = "100vw";
   if (heroBg) preload(bannerUrl(photoCloud, heroBg.key, 800), { as: "image", imageSrcSet: bannerSrcSet(photoCloud, heroBg.key), imageSizes: HERO_SIZES, fetchPriority: "high" });
+  else if (heroLocal) preload(heroLocal, { as: "image", fetchPriority: "high" });
   else preload("/images/hero-bg.webp", { as: "image", type: "image/webp", fetchPriority: "high" });
 
   /** The hero background picture. Decorative: the headline says everything. */
@@ -62,6 +64,9 @@ export default async function Home() {
     heroBg ? (
       // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
       <img src={bannerUrl(photoCloud, heroBg.key, 800)} srcSet={bannerSrcSet(photoCloud, heroBg.key)} sizes={HERO_SIZES} alt="" width={1600} height={900} loading="eager" fetchPriority="high" decoding="async" className={className} />
+    ) : heroLocal ? (
+      // eslint-disable-next-line @next/next/no-img-element -- uploaded home hero stored in built-in DB photo table
+      <img src={heroLocal} alt="" width={1600} height={900} loading="eager" fetchPriority="high" decoding="async" className={className} />
     ) : (
       // eslint-disable-next-line @next/next/no-img-element -- pre-optimized 1600x900 WebP hero artwork (90.7 KB)
       <img src="/images/hero-bg.webp" alt="" width={1600} height={900} loading="eager" fetchPriority="high" decoding="async" className={className} />
@@ -253,7 +258,14 @@ export default async function Home() {
         <div className="border-t border-ink/10">
           <ul className="mx-auto grid max-w-6xl grid-cols-3 gap-0 divide-x divide-ink/10 sm:divide-y-0 lg:grid-cols-7">
             {menu.categories.map((cat, idx) => {
-              const img = photoCloud ? home.categories[cat.slug] : undefined;
+              const rawCatImg = home.categories[cat.slug];
+              const catImgUrl = rawCatImg
+                ? isLocalPhotoId(rawCatImg)
+                  ? localPhotoUrl(rawCatImg)
+                  : photoCloud
+                    ? photoUrl(photoCloud, rawCatImg, 400)
+                    : ""
+                : "";
               const fallback = HOME_DEFAULTS.categories[cat.slug];
               const featured = idx === 0;
               return (
@@ -271,9 +283,9 @@ export default async function Home() {
                         featured ? "ring-2 ring-white/40" : "border border-ink/10 bg-[#fbf4ea]"
                       }`}
                     >
-                      {img ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary transformations
-                        <img src={photoUrl(photoCloud, img, 400)} alt="" width={200} height={150} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      {catImgUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- already sized by Cloudinary or built-in DB upload
+                        <img src={catImgUrl} alt="" width={200} height={150} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       ) : fallback ? (
                         <FoodPicture image={fallback} sizes="96px" imgClassName="h-full w-full object-cover" />
                       ) : (

@@ -1,17 +1,18 @@
 import { Suspense } from "react";
-import { AdminHeader } from "@/components/admin/admin-header";
-import { AllergenWarning } from "@/components/admin/allergen-warning";
+import { AdminShell } from "@/components/admin/admin-shell";
 import { requireAdminPage } from "@/lib/admin/page-auth";
 import { readinessFromMenu } from "@/lib/allergen-readiness";
 import { can } from "@/lib/auth/rbac";
 import { getMenu } from "@/lib/menu";
+import { getSchedule } from "@/lib/schedule-public";
+import { shopState } from "@/lib/shop-status";
 
 // Everything under (panel) needs a signed-in user. Each PAGE also calls
 // requireAdminPage with its own permission: a layout alone is not a control,
 // because layouts do not re-render on client-side navigation.
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<p className="p-4 text-muted" role="status">Loading…</p>}>
+    <Suspense fallback={<p className="p-6 text-muted" role="status">Loading admin…</p>}>
       <Gate>{children}</Gate>
     </Suspense>
   );
@@ -19,13 +20,25 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
 
 async function Gate({ children }: { children: React.ReactNode }) {
   const user = await requireAdminPage("orders.view");
-  // Owners and managers (who can fix it) see a warning on every page while any allergen data is missing.
-  const readiness = can(user.role, "menu.edit") ? readinessFromMenu(await getMenu()) : null;
+  const canMenu = can(user.role, "menu.edit");
+  const [readiness, schedule] = await Promise.all([
+    canMenu ? getMenu().then(readinessFromMenu) : Promise.resolve(null),
+    getSchedule().catch(() => null),
+  ]);
+  const state = schedule ? shopState(schedule, new Date()) : { open: false, reason: "no_hours" as const };
   return (
-    <>
-      <AdminHeader email={user.email} role={user.role} canSettings={can(user.role, "settings.edit")} canMenu={can(user.role, "menu.edit")} canOffers={can(user.role, "offers.edit")} canHistory={can(user.role, "orders.history")} canReports={can(user.role, "reports.view")} />
-      {readiness && <AllergenWarning readiness={readiness} />}
+    <AdminShell
+      email={user.email}
+      role={user.role}
+      canSettings={can(user.role, "settings.edit")}
+      canMenu={canMenu}
+      canOffers={can(user.role, "offers.edit")}
+      canHistory={can(user.role, "orders.history")}
+      canReports={can(user.role, "reports.view")}
+      initialShop={{ open: state.open, reason: state.reason }}
+      initialReadiness={readiness}
+    >
       {children}
-    </>
+    </AdminShell>
   );
 }

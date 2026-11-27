@@ -4,8 +4,10 @@ import type { Db } from "@/lib/db/client";
 import { loadHomeImages, parseHomeImages, type HomeImages } from "@/lib/home-images";
 import type { CloudinaryConfig } from "@/lib/photos/cloudinary";
 import { deletePhotoAsset, PHOTO_MESSAGES, uploadValidatedPhoto } from "@/lib/photos/pipeline";
+import { isLocalPhotoId } from "@/lib/photos/keys";
 import { MAX_ALT_LENGTH } from "@/lib/photos/types";
 import { auditInsert, type Actor } from "./audit";
+import { cleanupLocalPhotoIfUnused, storeLocalPhotoBytes } from "./local-photos";
 import type { Result } from "./settings";
 
 // Admin side of the home page images (R5.1): upload, replace and remove the hero photo and the category tile
@@ -97,6 +99,54 @@ export async function removeHomeImage(db: Db, a: Actor, deps: Deps, slot: HomeIm
     db.insert(settings).values({ id: 1, homeImages: raw }).onConflictDoUpdate({ target: settings.id, set: { homeImages: raw } }),
     auditInsert(db, a, "settings.homeImage.remove", `home-image:${slotName(slot)}`, { photo: old }, null),
   ]);
-  await deletePhotoAsset(deps.cloudinary, old);
+  if (isLocalPhotoId(old)) await cleanupLocalPhotoIfUnused(db, old);
+  else await deletePhotoAsset(deps.cloudinary, old);
+  return { ok: true };
+}
+
+/** Built-in DB storage fallback for home page images when Cloudinary is not configured. */
+export async function setLocalHomeImage(db: Db, a: Actor, slot: HomeImageSlot, bytes: Uint8Array, alt?: string | null): Promise<Result<{ photo: string }>> {
+  const before = parseHomeImages(await readStored(db));
+  const stored = await storeLocalPhotoBytes(db, bytes);
+  if (!stored.ok) return stored;
+  const raw = await readStored(db);
+  const old = slot.kind === "hero" ? before.hero?.key : slot.kind === "banner" ? before.banner : before.categories[slot.slug];
+  if (slot.kind === "hero") {
+    raw.hero = stored.key;
+    if (alt !== undefined) raw.heroAlt = (alt ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_ALT_LENGTH);
+  } else if (slot.kind === "banner") {
+    raw.banner = stored.key;
+  } else {
+    raw.categories = { ...(typeof raw.categories === "object" && raw.categories !== null ? raw.categories : {}), [slot.slug]: stored.key };
+  }
+  await db.batch([
+    db.insert(settings).values({ id: 1, homeImages: raw }).onConflictDoUpdate({ target: settings.id, set: { homeImages: raw } }),
+    auditInsert(db, a, "settings.homeImage", `home-image:${slotName(slot)}`, { photo: old ?? null }, { photo: stored.key }),
+  ]);
+  if (old && old !== stored.key) await cleanupLocalPhotoIfUnused(db, old);
+  return { ok: true, photo: stored.key };
+}
+
+/** Remove a locally-stored home image (no Cloudinary credentials needed). */
+export async function removeLocalHomeImage(db: Db, a: Actor, slot: HomeImageSlot): Promise<Result> {
+  const raw = await readStored(db);
+  const before = parseHomeImages(raw);
+  const old = slot.kind === "hero" ? before.hero?.key : slot.kind === "banner" ? before.banner : before.categories[slot.slug];
+  if (!old) return { ok: false, code: "NOT_FOUND", message: "There is no image there." };
+  if (slot.kind === "hero") {
+    delete raw.hero;
+    delete raw.heroAlt;
+  } else if (slot.kind === "banner") {
+    delete raw.banner;
+  } else {
+    const cats = { ...(typeof raw.categories === "object" && raw.categories !== null ? (raw.categories as Record<string, unknown>) : {}) };
+    delete cats[slot.slug];
+    raw.categories = cats;
+  }
+  await db.batch([
+    db.insert(settings).values({ id: 1, homeImages: raw }).onConflictDoUpdate({ target: settings.id, set: { homeImages: raw } }),
+    auditInsert(db, a, "settings.homeImage.remove", `home-image:${slotName(slot)}`, { photo: old }, null),
+  ]);
+  await cleanupLocalPhotoIfUnused(db, old);
   return { ok: true };
 }

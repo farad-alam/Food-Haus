@@ -1,10 +1,11 @@
 import { guard, jsonResponse } from "@/lib/admin/guard";
-import { loadHomeImagesAdmin, removeHomeImage, resolveSlot, setHeroAlt, setHomeImage } from "@/lib/admin/home-images";
+import { loadHomeImagesAdmin, removeHomeImage, removeLocalHomeImage, resolveSlot, setHeroAlt, setHomeImage, setLocalHomeImage } from "@/lib/admin/home-images";
 import { readJson, statusFor } from "@/lib/admin/http";
 import { getDb } from "@/lib/db/client";
 import { refreshSettingsCache } from "@/lib/menu-cache";
 import { getPhotoCloudName, PHOTO_SERVICE_MESSAGE, PHOTO_SETUP_MESSAGE, PhotoSetupError, requireCloudinary } from "@/lib/photos";
 import { PhotoServiceError } from "@/lib/photos/cloudinary";
+import { isLocalPhotoId } from "@/lib/photos/keys";
 import { MAX_ALT_LENGTH, MAX_UPLOAD_BYTES } from "@/lib/photos/types";
 import { z } from "zod";
 
@@ -67,7 +68,11 @@ export async function POST(request: Request) {
     const db = getDb();
     const slot = await resolveSlot(db, form.get("slot"), form.get("slug"));
     if (!slot) return jsonResponse(400, { ok: false, code: "VALIDATION", message: "Choose where this image goes." });
-    const r = await setHomeImage(db, { userId: g.user.id, now: new Date() }, { cloudinary: requireCloudinary() }, slot, new Uint8Array(await file.arrayBuffer()), slot.kind === "hero" && alt !== null ? String(alt) : undefined);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const altVal = slot.kind === "hero" && alt !== null ? String(alt) : undefined;
+    const r = getPhotoCloudName()
+      ? await setHomeImage(db, { userId: g.user.id, now: new Date() }, { cloudinary: requireCloudinary() }, slot, bytes, altVal)
+      : await setLocalHomeImage(db, { userId: g.user.id, now: new Date() }, slot, bytes, altVal);
     if (!r.ok) return jsonResponse(statusFor(r.code), r);
     refreshSettingsCache();
     return jsonResponse(200, r);
@@ -87,7 +92,11 @@ export async function DELETE(request: Request) {
     const db = getDb();
     const slot = await resolveSlot(db, b.data.slot, b.data.slug);
     if (!slot) return jsonResponse(400, { ok: false, code: "VALIDATION", message: "Choose where this image goes." });
-    const r = await removeHomeImage(db, { userId: g.user.id, now: new Date() }, { cloudinary: requireCloudinary() }, slot);
+    const current = await loadHomeImagesAdmin(db);
+    const oldKey = slot.kind === "hero" ? current.images.hero?.key : slot.kind === "banner" ? current.images.banner : current.images.categories[slot.slug];
+    const r = !oldKey || isLocalPhotoId(oldKey) || !getPhotoCloudName()
+      ? await removeLocalHomeImage(db, { userId: g.user.id, now: new Date() }, slot)
+      : await removeHomeImage(db, { userId: g.user.id, now: new Date() }, { cloudinary: requireCloudinary() }, slot);
     if (!r.ok) return jsonResponse(statusFor(r.code), r);
     refreshSettingsCache();
     return jsonResponse(200, r);
