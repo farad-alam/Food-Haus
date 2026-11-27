@@ -28,18 +28,18 @@ export default async function MenuPage() {
   return (
     <main>
       <TrackMenuView />
-      <div className="mx-auto max-w-5xl px-4 pt-6">
-        <h1 className="font-display text-4xl sm:text-5xl">Order Halal Burgers Online in Luton</h1>
-        <p className="mt-1 text-muted">Everything is halal. Prices include VAT.</p>
-        <div className="mt-3 max-w-xs"><ReviewsBadge /></div>
+      <div className="mx-auto max-w-5xl px-4 pt-5 sm:pt-6">
+        <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl">Order Halal Burgers Online in Luton</h1>
+        <p className="mt-1 text-sm text-muted sm:text-base">Everything is halal. Prices include VAT.</p>
+        <div className="mt-2 max-w-xs sm:mt-3"><ReviewsBadge /></div>
       </div>
 
-      {/* Sticky category tabs — plain anchor links, no JavaScript needed */}
-      <nav aria-label="Menu categories" className="sticky top-[57px] z-20 mt-4 border-y border-line bg-ink/95 backdrop-blur">
-        <ul className="mx-auto flex max-w-5xl gap-2 overflow-x-auto px-4 py-2">
+      {/* Sticky category tabs — pill style with momentum scroll, no JS needed */}
+      <nav aria-label="Menu categories" className="sticky top-[57px] z-20 mt-3 border-y border-line bg-ink/95 backdrop-blur sm:mt-4">
+        <ul className="mx-auto flex max-w-5xl gap-1.5 overflow-x-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-2 sm:px-4">
           {menu.categories.map((c) => (
-            <li key={c.slug}>
-              <a href={`#${c.slug}`} className="btn btn-ghost !min-h-[44px] whitespace-nowrap !px-4 !py-2 text-sm">
+            <li key={c.slug} className="shrink-0">
+              <a href={`#${c.slug}`} className="btn btn-ghost !min-h-[40px] whitespace-nowrap !rounded-full !px-3.5 !py-1.5 text-xs font-bold sm:!min-h-[44px] sm:!px-4 sm:!py-2 sm:text-sm">
                 {c.name}
               </a>
             </li>
@@ -47,37 +47,37 @@ export default async function MenuPage() {
         </ul>
       </nav>
 
-      <div className="mx-auto max-w-5xl space-y-10 px-4 py-6">
+      <div className="mx-auto max-w-5xl space-y-8 px-3 py-5 sm:space-y-10 sm:px-4 sm:py-6">
         {menu.categories.map((cat) => (
           <section key={cat.slug} id={cat.slug} aria-labelledby={`${cat.slug}-h`}>
-            <h2 id={`${cat.slug}-h`} className="font-display text-3xl text-brand">{cat.name}</h2>
+            <h2 id={`${cat.slug}-h`} className="font-display text-2xl text-brand sm:text-3xl">{cat.name}</h2>
             <Suspense fallback={null}>
               <CategoryOffers category={cat.name} />
             </Suspense>
             {menu.optionGroups[cat.name] && (
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-1 text-xs text-muted sm:text-sm">
                 {menu.optionGroups[cat.name].name}: add {formatPenceExact(menu.optionGroups[cat.name].options[0].priceChange)}
               </p>
             )}
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            <ul className="mt-3 grid gap-2.5 sm:grid-cols-2 sm:gap-3">
               {cat.items.map((item) => {
                 const img = resolveMenuItemImage(item, photoCloud);
                 return (
-                <li key={item.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 transition hover:border-brand/60 sm:gap-3.5 sm:p-3.5">
+                <li key={item.id} className="flex items-center gap-2.5 rounded-2xl border border-line bg-surface p-2.5 transition hover:border-brand/60 sm:gap-3 sm:p-3">
                   {img && (
-                    // Compact 4:3 thumbnail on the left so the full dish fits cleanly without stretching card height (R10.5, R10.8).
-                    <div className="aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-xl bg-surface-2 sm:w-36">
+                    // Compact 4:3 thumbnail — fitted, never stretches card height (R10.5, R10.8)
+                    <div className="aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl bg-surface-2 sm:w-32">
                       {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 WebP or Cloudinary responsive image */}
-                      <img src={img.src} srcSet={img.srcSet} sizes="(min-width: 640px) 144px, 112px" alt={img.alt} width={400} height={300} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      <img src={img.src} srcSet={img.srcSet} sizes="(min-width: 640px) 128px, 96px" alt={img.alt} width={400} height={300} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     </div>
                   )}
-                  <div className="flex min-w-0 flex-1 flex-col gap-1 self-stretch">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch sm:gap-1">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-bold leading-snug sm:text-[15px]">{item.name}</h3>
-                      <span className="shrink-0 whitespace-nowrap rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-ink">{formatPence(item.price)}</span>
+                      <h3 className="text-sm font-bold leading-snug">{item.name}</h3>
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-ink sm:px-2.5 sm:text-xs">{formatPence(item.price)}</span>
                     </div>
                     {item.description && (
-                      <p className="line-clamp-2 text-xs leading-snug text-muted sm:text-[13px]" title={item.description}>
+                      <p className="line-clamp-2 text-[11px] leading-snug text-muted sm:text-xs sm:text-[13px]" title={item.description}>
                         {item.description}
                       </p>
                     )}
@@ -95,7 +95,7 @@ export default async function MenuPage() {
           </section>
         ))}
 
-        <p className="rounded-xl border border-line bg-surface p-4 text-sm text-muted">
+        <p className="rounded-xl border border-line bg-surface p-4 text-xs text-muted sm:text-sm">
           Food allergies or intolerances? Tell us in the note at checkout or call us before you order.
         </p>
       </div>

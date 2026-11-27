@@ -27,7 +27,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           </Suspense>
           <header className="sticky top-0 z-30 border-b border-white/10 bg-ink/80 backdrop-blur-md">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-              <Link href="/" className="font-display text-3xl leading-none tracking-wider text-text no-underline" aria-label="Food Haus home">
+              <Link href="/" className="font-display text-2xl leading-none tracking-wider text-text no-underline sm:text-3xl" aria-label="Food Haus home">
                 FOOD <span className="text-brand">HAUS</span>
               </Link>
               <nav aria-label="Main" className="hidden items-center gap-7 text-sm font-medium text-neutral-200 sm:flex">
