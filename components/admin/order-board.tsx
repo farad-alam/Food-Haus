@@ -313,12 +313,12 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
 
       {visibleGroups.map((g) =>
         g.orders.length === 0 ? null : (
-          <section key={g.key} aria-labelledby={`h-${g.key}`} className="space-y-3">
-            <h2 id={`h-${g.key}`} className="flex items-center gap-2 font-display text-2xl">
+          <section key={g.key} aria-labelledby={`h-${g.key}`} className="space-y-2.5">
+            <h2 id={`h-${g.key}`} className="flex items-center gap-2 font-display text-xl sm:text-2xl">
               <span>{g.title}</span>
               <span className={`rounded-full px-2.5 py-0.5 font-sans text-xs font-extrabold ${g.badgeCls}`}>{g.orders.length}</span>
             </h2>
-            <ul className="grid gap-4 md:grid-cols-2">
+            <ul className="space-y-2.5">
               {g.orders.map((o) => (
                 <li key={o.id}>
                   <OrderCard
@@ -454,150 +454,203 @@ function OrderCard({
   const [reason, setReason] = useState("");
   const age = Math.max(0, Math.floor((now - new Date(o.createdAt).getTime()) / 60_000));
   const isNew = o.status === "received";
-  const btn = "btn !min-h-[54px] w-full !rounded-xl text-base";
 
   return (
-    <article aria-label={`Order ${o.number}`} className={`rounded-2xl border border-line bg-surface p-4 shadow-sm ${isNew ? "flash-card" : ""}`}>
-      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
-        <div>
+    <article
+      aria-label={`Order ${o.number}`}
+      className={`rounded-2xl border border-line bg-surface p-3 shadow-sm sm:px-4 sm:py-3 ${isNew ? "flash-card" : ""}`}
+    >
+      <div className="grid items-start gap-3 lg:grid-cols-[165px_minmax(0,1.35fr)_minmax(0,1.05fr)_215px] lg:gap-4">
+        {/* Col 1: Order #, timestamp, type & payment badges */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 lg:block lg:border-b-0 lg:pb-0">
           <div className="flex items-center gap-2">
-            <p className="font-display text-4xl leading-none">#{o.number}</p>
+            <p className="font-display text-2xl leading-none text-text">#{o.number}</p>
             {canHistory && (
               <Link
                 href={`/admin/history/${o.number}`}
-                className="inline-flex min-h-[32px] items-center rounded-lg border border-line bg-surface-2 px-2.5 text-xs font-bold text-text no-underline hover:border-brand"
+                className="inline-flex min-h-[28px] items-center rounded-md border border-line bg-surface-2 px-2 text-[11px] font-bold text-text no-underline hover:border-brand"
                 title="View or print receipt"
               >
-                Receipt / Print
+                Print
               </Link>
             )}
           </div>
-          <p className="mt-1 text-sm text-muted">
-            {clock.format(new Date(o.createdAt))} · <strong className={age >= 15 && isNew ? "text-red-400" : "text-text"}>{age} min ago</strong>
+          <p className="text-xs text-muted lg:mt-1">
+            {clock.format(new Date(o.createdAt))} ·{" "}
+            <strong className={age >= 15 && isNew ? "text-red-400" : "text-text"}>{age}m ago</strong>
           </p>
+          <div className="flex flex-wrap gap-1.5 text-[11px] font-extrabold lg:mt-2">
+            <span className="rounded-md bg-surface-2 px-2 py-0.5 uppercase tracking-wider text-text">{o.type}</span>
+            {o.paymentMethod === "cash" ? (
+              <span className="rounded-md bg-yellow-400 px-2 py-0.5 text-black">CASH {formatPenceExact(o.total)}</span>
+            ) : (
+              <span className="rounded-md bg-emerald-500 px-2 py-0.5 text-black">PAID {formatPenceExact(o.total)}</span>
+            )}
+          </div>
         </div>
-        <div className="flex flex-col items-end gap-1.5 text-xs font-extrabold">
-          <span className="rounded-lg bg-surface-2 px-2.5 py-1 uppercase tracking-wider text-text">{o.type}</span>
-          {o.paymentMethod === "cash" ? (
-            <span className="rounded-lg bg-yellow-400 px-2.5 py-1 text-black">CASH {formatPenceExact(o.total)}</span>
-          ) : (
-            <span className="rounded-lg bg-emerald-500 px-2.5 py-1 text-black">PAID {formatPenceExact(o.total)}</span>
+
+        {/* Col 2: Items & Kitchen Note */}
+        <div className="min-w-0">
+          <ul className="space-y-1 text-sm">
+            {o.items.map((i, n) => (
+              <li key={n} className="leading-snug">
+                <strong className="text-brand">{i.quantity}×</strong> {i.name}
+                {i.options.length > 0 && <span className="text-xs text-muted"> ({i.options.map((x) => x.name).join(", ")})</span>}
+              </li>
+            ))}
+          </ul>
+          {o.note && (
+            <p className="mt-1.5 rounded-lg bg-yellow-400 px-2.5 py-1 text-xs font-bold text-black">
+              NOTE: {o.note}
+            </p>
           )}
         </div>
-      </header>
 
-      <ul className="mt-3 space-y-1.5 text-base">
-        {o.items.map((i, n) => (
-          <li key={n} className="leading-snug">
-            <strong className="text-brand">{i.quantity} ×</strong> {i.name}
-            {i.options.length > 0 && <span className="block pl-7 text-sm text-muted">{i.options.map((x) => x.name).join(", ")}</span>}
-          </li>
-        ))}
-      </ul>
-      {o.note && <p className="mt-3 rounded-xl bg-yellow-400 px-3 py-2 text-sm font-bold text-black">NOTE: {o.note}</p>}
-
-      <div className="mt-3 rounded-xl bg-surface-2/70 p-3 text-sm">
-        <p className="font-bold text-text">{o.customerName}</p>
-        <a href={`tel:${o.phone}`} className="mt-0.5 inline-flex min-h-[36px] items-center text-brand underline">
-          {o.phone}
-        </a>
-        {o.type === "delivery" && (
-          <p className="mt-0.5 text-muted">
-            {o.address}, {o.postcode}{" "}
-            <a href={mapsUrl(o)} target="_blank" rel="noopener noreferrer" className="font-bold text-text underline">
-              Open map ↗
+        {/* Col 3: Customer contact & delivery address */}
+        <div className="min-w-0 rounded-xl bg-surface-2/50 px-3 py-2 text-xs leading-relaxed lg:bg-transparent lg:p-0">
+          <p className="font-bold text-text">{o.customerName}</p>
+          <p>
+            <a href={`tel:${o.phone}`} className="font-semibold text-brand underline">
+              {o.phone}
             </a>
           </p>
-        )}
+          {o.type === "delivery" && (
+            <p className="text-muted">
+              {o.address}, {o.postcode}{" "}
+              <a href={mapsUrl(o)} target="_blank" rel="noopener noreferrer" className="font-bold text-text underline">
+                Map ↗
+              </a>
+            </p>
+          )}
+        </div>
+
+        {/* Col 4: Compact action controls */}
+        <div className="flex flex-col gap-1.5">
+          {isNew && !rejecting && (
+            <>
+              <div className="flex items-center gap-1.5">
+                <label className="sr-only" htmlFor={`prep-${o.id}`}>Ready in</label>
+                <select
+                  id={`prep-${o.id}`}
+                  value={prep}
+                  onChange={(e) => setPrep(Number(e.target.value))}
+                  aria-label="Preparation time in minutes"
+                  className="min-h-[42px] w-24 shrink-0 rounded-xl border border-line bg-surface-2 px-2 text-sm font-bold text-text"
+                >
+                  {[...new Set([defaultPrep, ...PREP_PRESETS])].sort((a, b) => a - b).map((m) => (
+                    <option key={m} value={m}>{m} min</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-primary !min-h-[42px] flex-1 !rounded-xl !px-3 !py-1.5 text-sm"
+                  disabled={disabled}
+                  onClick={() => onAct(o, { action: "accept", prepMinutes: prep })}
+                >
+                  {busy ? "Saving…" : "Accept"}
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost !min-h-[38px] w-full !rounded-xl !py-1 text-xs"
+                disabled={disabled}
+                onClick={() => setRejecting(true)}
+              >
+                Reject…
+              </button>
+            </>
+          )}
+
+          {o.status === "preparing" && !rejecting && (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary !min-h-[42px] w-full !rounded-xl !px-3 !py-1.5 text-sm"
+                disabled={disabled}
+                onClick={() => onAct(o, { action: "ready" })}
+              >
+                {busy ? "Saving…" : "Mark ready"}
+              </button>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                <span>{o.prepMinutes ? `Promised ~${o.prepMinutes}m` : ""}</span>
+                <button
+                  type="button"
+                  className="font-bold text-muted underline hover:text-red-400"
+                  disabled={disabled}
+                  onClick={() => setRejecting(true)}
+                >
+                  Cancel order…
+                </button>
+              </div>
+            </>
+          )}
+
+          {o.status === "ready" && (
+            <button
+              type="button"
+              className="btn btn-primary !min-h-[42px] w-full !rounded-xl !px-3 !py-1.5 text-sm"
+              disabled={disabled}
+              onClick={() => onAct(o, { action: o.type === "delivery" ? "out_for_delivery" : "completed" })}
+            >
+              {busy ? "Saving…" : o.type === "delivery" ? "Out for delivery" : "Mark collected"}
+            </button>
+          )}
+
+          {o.status === "out_for_delivery" && (
+            <button
+              type="button"
+              className="btn btn-primary !min-h-[42px] w-full !rounded-xl !px-3 !py-1.5 text-sm"
+              disabled={disabled}
+              onClick={() => onAct(o, { action: "completed" })}
+            >
+              {busy ? "Saving…" : "Mark delivered"}
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="mt-4 space-y-2.5">
-        {isNew && !rejecting && (
-          <>
-            <label className="block text-xs font-bold uppercase tracking-wider text-muted" htmlFor={`prep-${o.id}`}>
-              Ready in
-            </label>
-            <select
-              id={`prep-${o.id}`}
-              value={prep}
-              onChange={(e) => setPrep(Number(e.target.value))}
-              className="min-h-[48px] w-full rounded-xl border border-line bg-surface-2 px-3 text-base text-text"
-            >
-              {[...new Set([defaultPrep, ...PREP_PRESETS])].sort((a, b) => a - b).map((m) => (
-                <option key={m} value={m}>{m} minutes</option>
-              ))}
-            </select>
-            <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: "accept", prepMinutes: prep })}>
-              {busy ? "Saving…" : "Accept order"}
-            </button>
-            <button type="button" className={`${btn} btn-ghost`} disabled={disabled} onClick={() => setRejecting(true)}>
-              Reject…
-            </button>
-          </>
-        )}
-        {rejecting && (
-          <div className="space-y-2 rounded-xl border border-line bg-surface-2 p-3">
-            <p className="text-sm font-bold">Tell the customer why (shown on their status page):</p>
-            <div className="flex flex-wrap gap-1.5">
-              {REJECT_PRESETS.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`rounded-lg border px-2.5 py-2 text-xs font-bold ${reason === r ? "border-brand bg-brand text-black" : "border-line bg-surface text-text"}`}
-                  onClick={() => setReason(r)}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
+      {/* Reject/Cancel panel expands cleanly across full row width */}
+      {rejecting && (
+        <div className="mt-3 space-y-2 rounded-xl border border-line bg-surface-2 p-3">
+          <p className="text-xs font-bold">Tell the customer why (shown on their status page):</p>
+          <div className="flex flex-wrap gap-1.5">
+            {REJECT_PRESETS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${reason === r ? "border-brand bg-brand text-black" : "border-line bg-surface text-text"}`}
+                onClick={() => setReason(r)}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
             <input
               aria-label="Reason"
-              className="min-h-[46px] w-full rounded-xl border border-line bg-surface px-3 text-sm text-text"
+              className="min-h-[42px] min-w-[200px] flex-1 rounded-xl border border-line bg-surface px-3 text-sm text-text"
               value={reason}
               maxLength={200}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Or type a custom reason"
             />
-            {o.paymentMethod === "card" && o.paymentStatus === "paid" && (
-              <p className="text-xs text-yellow-300">Paid online — remember to refund in the Stripe Dashboard.</p>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="btn btn-ghost !min-h-[48px] !rounded-xl" onClick={() => setRejecting(false)}>
-                Back
-              </button>
-              <button type="button" className="btn btn-primary !min-h-[48px] !rounded-xl" disabled={disabled || !reason.trim()} onClick={() => onAct(o, { action: "reject", reason })}>
-                Reject order
-              </button>
-            </div>
+            <button type="button" className="btn btn-ghost !min-h-[42px] !rounded-xl !px-3.5 text-xs" onClick={() => setRejecting(false)}>
+              Back
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary !min-h-[42px] !rounded-xl !px-4 text-xs"
+              disabled={disabled || !reason.trim()}
+              onClick={() => onAct(o, { action: "reject", reason })}
+            >
+              Confirm reject
+            </button>
           </div>
-        )}
-        {o.status === "preparing" && !rejecting && (
-          <>
-            {o.prepMinutes && <p className="text-xs text-muted">Promised in about {o.prepMinutes} minutes</p>}
-            <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: "ready" })}>
-              {busy ? "Saving…" : "Mark ready"}
-            </button>
-            <button type="button" className="btn btn-ghost !min-h-[42px] w-full !rounded-xl text-sm" disabled={disabled} onClick={() => setRejecting(true)}>
-              Cancel this order…
-            </button>
-          </>
-        )}
-        {o.status === "ready" && (
-          <button
-            type="button"
-            className={`${btn} btn-primary`}
-            disabled={disabled}
-            onClick={() => onAct(o, { action: o.type === "delivery" ? "out_for_delivery" : "completed" })}
-          >
-            {busy ? "Saving…" : o.type === "delivery" ? "Send out for delivery" : "Mark collected"}
-          </button>
-        )}
-        {o.status === "out_for_delivery" && (
-          <button type="button" className={`${btn} btn-primary`} disabled={disabled} onClick={() => onAct(o, { action: "completed" })}>
-            {busy ? "Saving…" : "Mark delivered"}
-          </button>
-        )}
-      </div>
+          {o.paymentMethod === "card" && o.paymentStatus === "paid" && (
+            <p className="text-xs text-yellow-300">Paid online — remember to refund in the Stripe Dashboard.</p>
+          )}
+        </div>
+      )}
     </article>
   );
 }
