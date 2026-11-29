@@ -8,6 +8,7 @@ import { formatPenceExact, parsePounds, penceToInput } from "@/lib/money";
 import type { ClosureView, General, SettingsView, ZoneRow } from "@/lib/admin/settings";
 import { phoneDisplay, type Contact } from "@/lib/contact-format";
 import { bannerUrl, isLocalPhotoId, localPhotoUrl, photoUrl, squareUrl } from "@/lib/photos/keys";
+import { AdminSkeleton } from "@/components/loading-ui";
 import { api, emitAdminEvent, failMessage, field, Msg, PageHeader, Section } from "./ui";
 
 const MON_FIRST = [1, 2, 3, 4, 5, 6, 0];
@@ -75,7 +76,7 @@ export function SettingsPanel() {
       </div>
     );
   }
-  if (!view) return <p className="p-6 text-muted" role="status">Loading settings…</p>;
+  if (!view) return <AdminSkeleton label="Loading shop settings…" />;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { formatPenceExact } from "@/lib/money";
 import type { HistoryRow } from "@/lib/admin/history";
+import { LoadingSpinner } from "@/components/loading-ui";
 import { api, failMessage, field, Msg, PageHeader } from "./ui";
 import { paymentText, StatusBadge } from "./status-badge";
 
@@ -93,7 +94,7 @@ export function HistoryView({ canExport }: { canExport: boolean }) {
       <Msg text={exportMsg} />
 
       {failed && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-sm text-red-300">{failed}</p>}
-      {!current && !failed && <p className="text-muted" role="status">Loading order history…</p>}
+      {!current && !failed && <LoadingSpinner label="Loading order history…" />}
 
       {current && (
         <>

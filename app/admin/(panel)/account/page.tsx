@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AccountSecurity } from "@/components/admin/twofa";
+import { LoadingSpinner } from "@/components/loading-ui";
 import { adminStore } from "@/lib/admin/guard";
 import { requireAdminPage } from "@/lib/admin/page-auth";
 import { twoStepEnabled } from "@/lib/auth/config";
@@ -15,7 +16,7 @@ export default function AccountPage({ searchParams }: { searchParams: Promise<{ 
         <h1 className="font-display text-3xl leading-none tracking-wide sm:text-4xl">My Account</h1>
         <p className="mt-1.5 text-sm text-muted">Your admin sign-in details and security settings.</p>
       </div>
-      <Suspense fallback={<p className="text-muted" role="status">Loading…</p>}>
+      <Suspense fallback={<LoadingSpinner label="Loading account…" />}>
         <Account searchParams={searchParams} />
       </Suspense>
     </div>

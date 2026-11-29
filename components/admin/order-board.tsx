@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPenceExact } from "@/lib/money";
 import type { BoardOrder } from "@/lib/admin/orders";
 import type { Dashboard } from "@/lib/admin/dashboard";
+import { LoadingSpinner } from "@/components/loading-ui";
 import { emitAdminEvent, PageHeader } from "./ui";
 
 // Live order board (R9.3-R9.6, R13.10). Polls every 3 s; a new order rings and
@@ -302,7 +303,7 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
         </div>
       )}
 
-      {feed === null && <p className="text-muted" role="status">Loading orders…</p>}
+      {feed === null && <LoadingSpinner label="Loading live orders…" />}
       {feed !== null && totalActive === 0 && (
         <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
           <p className="font-display text-2xl text-text">All caught up</p>

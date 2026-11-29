@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AllergenGrid } from "@/components/allergen-grid";
 import { BreadcrumbJsonLd } from "@/components/json-ld";
 import { LegalPage } from "@/components/legal";
+import { PageSkeleton } from "@/components/loading-ui";
 import { claimText, itemClaim, optionClaim, optionText } from "@/lib/allergens";
 import { readinessFromMenu } from "@/lib/allergen-readiness";
 import { allergenNotice, LEGAL_APPROVED } from "@/lib/legal";
@@ -34,7 +35,7 @@ export default function Page() {
   return (
     <>
       <BreadcrumbJsonLd items={[{ name: "Home", path: "/" }, { name: "Allergens", path: "/allergens" }]} />
-      <Suspense fallback={<main className="mx-auto max-w-3xl px-4 py-8"><p className="text-muted" role="status">Loading…</p></main>}>
+      <Suspense fallback={<PageSkeleton label="Loading allergen information…" />}>
         <Body />
       </Suspense>
     </>

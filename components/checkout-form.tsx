@@ -50,7 +50,7 @@ const cardCls = "rounded-2xl border border-line bg-surface p-4 sm:p-5";
 const noop = () => () => {};
 const turnstileKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
-export function CheckoutForm() {
+export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
   const router = useRouter();
   const cancelled = useSearchParams().get("cancelled") === "1";
   const { lines, note, count, setQty, setNote } = useBasket();
@@ -302,37 +302,69 @@ export function CheckoutForm() {
                 Collect from <strong className="text-text">{contact.street}, {contact.locality} {contact.postcode}</strong>.
               </p>
             ) : (
-              <div className="mt-4">
-                <label htmlFor="postcode" className="block text-sm font-bold">
-                  Delivery Postcode
-                </label>
-                <input
-                  id="postcode"
-                  name="postcode"
-                  className={`${input} uppercase`}
-                  placeholder="e.g. LU4 8NU"
-                  autoComplete="postal-code"
-                  autoCapitalize="characters"
-                  value={postcode}
-                  onChange={(e) => {
-                    setPostcode(e.target.value);
-                    if (fieldErrors.postcode) setFieldErrors((fe) => ({ ...fe, postcode: "" }));
-                  }}
-                  required
-                  {...aria("postcode")}
-                />
-                {fieldErr("postcode")}
-                {zone && (
-                  <p className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300" role="status">
-                    <span>✓ We deliver to {zone.district}</span>
-                    <span>· {formatPenceExact(zone.fee)} fee</span>
-                    <span>· Min {formatPenceExact(zone.minOrder)}</span>
-                    <span>· ~{zone.estimatedMinutes} min</span>
-                  </p>
+              <div className="mt-4 space-y-3">
+                {zones.length > 0 && (
+                  <div>
+                    <label htmlFor="delivery-zone" className="block text-sm font-bold">
+                      Select delivery area
+                    </label>
+                    <select
+                      id="delivery-zone"
+                      className={input}
+                      value={
+                        zones.find((z) => postcode.trim().toUpperCase().startsWith(z.district.toUpperCase()))?.district ?? ""
+                      }
+                      onChange={(e) => {
+                        const chosen = e.target.value;
+                        if (!chosen) return;
+                        const currentClean = postcode.trim().toUpperCase();
+                        const rest = currentClean.includes(" ") ? currentClean.slice(currentClean.indexOf(" ") + 1) : "";
+                        setPostcode(rest ? `${chosen} ${rest}` : `${chosen} `);
+                        if (fieldErrors.postcode) setFieldErrors((fe) => ({ ...fe, postcode: "" }));
+                      }}
+                    >
+                      <option value="">Choose your postcode area…</option>
+                      {zones.map((z) => (
+                        <option key={z.district} value={z.district}>
+                          {z.district} — {formatPenceExact(z.fee)} delivery · min {formatPenceExact(z.minOrder)} · ~{z.estimatedMinutes} min
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
-                {postcode.trim() !== "" && !pc && (
-                  <p className="mt-1.5 text-xs text-muted">Enter a full UK postcode, for example LU4 8NU.</p>
-                )}
+
+                <div>
+                  <label htmlFor="postcode" className="block text-sm font-bold">
+                    Full Delivery Postcode
+                  </label>
+                  <input
+                    id="postcode"
+                    name="postcode"
+                    className={`${input} uppercase`}
+                    placeholder="e.g. LU4 8NU"
+                    autoComplete="postal-code"
+                    autoCapitalize="characters"
+                    value={postcode}
+                    onChange={(e) => {
+                      setPostcode(e.target.value);
+                      if (fieldErrors.postcode) setFieldErrors((fe) => ({ ...fe, postcode: "" }));
+                    }}
+                    required
+                    {...aria("postcode")}
+                  />
+                  {fieldErr("postcode")}
+                  {zone && (
+                    <p className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300" role="status">
+                      <span>✓ We deliver to {zone.district}</span>
+                      <span>· {formatPenceExact(zone.fee)} fee</span>
+                      <span>· Min {formatPenceExact(zone.minOrder)}</span>
+                      <span>· ~{zone.estimatedMinutes} min</span>
+                    </p>
+                  )}
+                  {postcode.trim() !== "" && !pc && (
+                    <p className="mt-1.5 text-xs text-muted">Enter your full UK postcode (e.g. LU4 8NU) so our driver can find you.</p>
+                  )}
+                </div>
               </div>
             )}
           </fieldset>

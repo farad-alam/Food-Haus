@@ -9,6 +9,7 @@ import { isLocalPhotoId } from "@/lib/photos/keys";
 import { MAX_ALT_LENGTH, MAX_UPLOAD_BYTES, MIN_SOURCE } from "@/lib/photos/types";
 import { formatPenceExact, parsePounds, penceToInput } from "@/lib/money";
 import type { AdminCategory, AdminItem, AdminOptionGroup, MenuAdminView } from "@/lib/admin/menu";
+import { AdminSkeleton } from "@/components/loading-ui";
 import { api, emitAdminEvent, failMessage, field, Msg, PageHeader } from "./ui";
 
 // Menu manager (R9.7). Searchable, filterable, collapsible categories.
@@ -73,7 +74,7 @@ export function MenuManager() {
       </div>
     );
   }
-  if (!view) return <p className="p-6 text-muted" role="status">Loading menu…</p>;
+  if (!view) return <AdminSkeleton label="Loading menu manager…" />;
 
   const missingCount = view.items.filter((i) => i.visible && i.allergens === null).length;
   const soldOutCount = view.items.filter((i) => i.soldOut).length;

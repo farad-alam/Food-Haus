@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { Suspense } from "react";
 import { BreadcrumbJsonLd } from "@/components/json-ld";
+import { LoadingSpinner } from "@/components/loading-ui";
 import { OfferCards } from "@/components/live-offers";
 
 export const revalidate = 300;
@@ -18,7 +19,7 @@ export default function OffersPage() {
     <main className="mx-auto max-w-3xl space-y-4 px-4 py-8">
       <BreadcrumbJsonLd items={[{ name: "Home", path: "/" }, { name: "Offers", path: "/offers" }]} />
       <h1 className="font-display text-5xl">Burger Deals & Offers in Luton</h1>
-      <Suspense fallback={<p className="text-muted" role="status">Loading offers…</p>}>
+      <Suspense fallback={<LoadingSpinner label="Loading current offers…" />}>
         <OfferCards />
       </Suspense>
     </main>

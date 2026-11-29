@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatPenceExact } from "@/lib/money";
 import type { Dashboard } from "@/lib/admin/dashboard";
+import { AdminSkeleton } from "@/components/loading-ui";
 import { api, card, failMessage, PageHeader } from "./ui";
 
 const dayLabel = (d: string) =>
@@ -50,7 +51,7 @@ export function DashboardView() {
         </p>
       </div>
     ) : (
-      <p className="p-6 text-muted" role="status">Loading sales reports…</p>
+      <AdminSkeleton label="Loading sales reports…" />
     );
   }
   const t = data.today.totals;

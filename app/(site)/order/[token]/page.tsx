@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { LoadingSpinner } from "@/components/loading-ui";
 import { OrderLive } from "@/components/order-live";
 import { TrackPurchase } from "@/components/track";
 import { getDb } from "@/lib/db/client";
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
 export default function OrderPage({ params }: { params: Promise<{ token: string }> }) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
-      <Suspense fallback={<p className="py-12 text-center text-muted" role="status">Loading your order…</p>}>
+      <Suspense fallback={<LoadingSpinner label="Loading your live order…" />}>
         <OrderBody params={params} />
       </Suspense>
     </main>

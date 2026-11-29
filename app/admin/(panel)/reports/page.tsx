@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DashboardView } from "@/components/admin/dashboard";
+import { AdminSkeleton } from "@/components/loading-ui";
 import { requireAdminPage } from "@/lib/admin/page-auth";
 
 export const metadata: Metadata = { title: "Reports" };
 
 export default function ReportsPage() {
   return (
-    <Suspense fallback={<p className="p-4 text-muted" role="status">Loading…</p>}>
+    <Suspense fallback={<AdminSkeleton label="Loading sales reports…" />}>
       <Reports />
     </Suspense>
   );

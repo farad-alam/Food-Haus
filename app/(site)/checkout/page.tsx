@@ -2,13 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { CheckoutForm } from "@/components/checkout-form";
+import { PageSkeleton } from "@/components/loading-ui";
+import { getLiveZones } from "@/lib/zones-public";
 
 export const metadata: Metadata = {
   title: "Checkout",
   robots: { index: false, follow: false },
 };
 
-export default function CheckoutPage() {
+export default async function CheckoutPage() {
+  const zones = await getLiveZones().catch(() => []);
+  const zoneList = zones.map((z) => ({
+    district: z.district,
+    fee: z.fee,
+    minOrder: z.minOrder,
+    estimatedMinutes: z.estimatedMinutes,
+  }));
+
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
@@ -39,8 +49,8 @@ export default function CheckoutPage() {
       </div>
 
       {/* useSearchParams (payment-cancelled notice) needs a Suspense boundary */}
-      <Suspense fallback={<p className="py-12 text-center text-muted" role="status">Loading your cart…</p>}>
-        <CheckoutForm />
+      <Suspense fallback={<PageSkeleton label="Loading your cart…" />}>
+        <CheckoutForm zones={zoneList} />
       </Suspense>
     </main>
   );

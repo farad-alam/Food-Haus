@@ -23,22 +23,47 @@ function filterLive(all: PublicOffer[], now: Date): PublicOffer[] {
   return all.filter((o) => offerStatus(toFacts(o), now) === "active");
 }
 
+// Share one lightweight live fetch across multiple offer components on the same page
+// (e.g. OfferBadge + HomeOfferCards on /) so admin offer edits appear immediately even on ISR pages.
+let liveFetchCache: { at: number; promise: Promise<PublicOffer[] | null> } | null = null;
+function fetchFreshOffers(): Promise<PublicOffer[] | null> {
+  const now = Date.now();
+  if (liveFetchCache && now - liveFetchCache.at < 15_000) return liveFetchCache.promise;
+  const promise = fetch("/api/public/offers", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d: { ok?: boolean; offers?: PublicOffer[] } | null) => (d?.ok && Array.isArray(d.offers) ? d.offers : null))
+    .catch(() => null);
+  liveFetchCache = { at: now, promise };
+  return promise;
+}
+
 /**
  * Starts with the active offers computed during static/ISR render (so HTML is complete
- * for SEO crawlers and zero-JS first paint), then re-checks the browser clock on mount
- * so an offer that just started or ended never lingers between ISR refreshes.
+ * for SEO crawlers and zero-JS first paint), then fetches fresh offers from /api/public/offers
+ * and re-checks the browser clock so new/edited/expired admin offers show up immediately.
  */
 function useLiveOffers(allOffers: PublicOffer[], initialActive: PublicOffer[]): PublicOffer[] {
+  const [source, setSource] = useState<PublicOffer[]>(allOffers);
   const [active, setActive] = useState<PublicOffer[]>(initialActive);
+
   useEffect(() => {
-    const refresh = () => setActive(filterLive(allOffers, new Date()));
-    const initial = window.setTimeout(refresh, 0);
-    const id = window.setInterval(refresh, 60_000);
+    let cancelled = false;
+    void fetchFreshOffers().then((fresh) => {
+      if (cancelled || !fresh) return;
+      setSource(fresh);
+      setActive(filterLive(fresh, new Date()));
+    });
     return () => {
-      window.clearTimeout(initial);
-      window.clearInterval(id);
+      cancelled = true;
     };
-  }, [allOffers]);
+  }, []);
+
+  useEffect(() => {
+    const refresh = () => setActive(filterLive(source, new Date()));
+    const id = window.setInterval(refresh, 60_000);
+    return () => window.clearInterval(id);
+  }, [source]);
+
   return active;
 }
 

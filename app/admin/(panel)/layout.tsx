@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { LoadingSpinner } from "@/components/loading-ui";
 import { requireAdminPage } from "@/lib/admin/page-auth";
 import { readinessFromMenu } from "@/lib/allergen-readiness";
 import { can } from "@/lib/auth/rbac";
@@ -12,7 +13,7 @@ import { shopState } from "@/lib/shop-status";
 // because layouts do not re-render on client-side navigation.
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<p className="p-6 text-muted" role="status">Loading admin…</p>}>
+    <Suspense fallback={<LoadingSpinner label="Loading Food Haus Admin…" />}>
       <Gate>{children}</Gate>
     </Suspense>
   );

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { OffersManager } from "@/components/admin/offers-manager";
+import { AdminSkeleton } from "@/components/loading-ui";
 import { requireAdminPage } from "@/lib/admin/page-auth";
 
 export const metadata: Metadata = { title: "Offers" };
 
 export default function OffersPage() {
   return (
-    <Suspense fallback={<p className="p-4 text-muted" role="status">Loading…</p>}>
+    <Suspense fallback={<AdminSkeleton label="Loading offers…" />}>
       <Offers />
     </Suspense>
   );

@@ -6,6 +6,7 @@ import { londonLocalToUtc, utcToLondonLocal } from "@/lib/london-time";
 import { parsePounds, penceToInput } from "@/lib/money";
 import { describeConditions, describeDeal, type OfferChannel, type OfferType } from "@/lib/offers";
 import type { OfferView } from "@/lib/admin/offers";
+import { AdminSkeleton } from "@/components/loading-ui";
 import { api, failMessage, field, Msg, PageHeader } from "./ui";
 
 type Data = { offers: OfferView[]; categories: { id: number; name: string }[] };
@@ -50,7 +51,7 @@ export function OffersManager() {
       </div>
     );
   }
-  if (!data) return <p className="p-6 text-muted" role="status">Loading offers…</p>;
+  if (!data) return <AdminSkeleton label="Loading offers…" />;
 
   const activeCount = data.offers.filter((o) => o.status === "active").length;
   const scheduledCount = data.offers.filter((o) => o.status === "scheduled").length;
