@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BasketProvider, CartDrawer, HeaderCartButton, StickyBasketBar } from "@/components/basket";
 import { Analytics, CookieBanner, CookieSettingsButton } from "@/components/cookie-consent";
+import { NavbarSearch } from "@/components/header-search";
 import { MobileNav } from "@/components/mobile-nav";
 import { NoticeBar } from "@/components/notice-bar";
 import { validGaId } from "@/lib/consent";
@@ -41,12 +42,13 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
                 />
                 <span>FOOD <span className="text-brand">HAUS</span></span>
               </Link>
-              <nav aria-label="Main" className="hidden items-center gap-6 text-sm font-medium text-neutral-200 sm:flex lg:gap-7">
+              <nav aria-label="Main" className="hidden items-center gap-5 text-sm font-medium text-neutral-200 sm:flex lg:gap-6">
                 <Link href="/menu" prefetch={true} className="transition-colors hover:text-brand">Menu</Link>
                 <Link href="/offers" prefetch={true} className="transition-colors hover:text-brand">Offers</Link>
                 <Link href="/about" prefetch={true} className="transition-colors hover:text-brand">About</Link>
                 <Link href="/contact" prefetch={true} className="transition-colors hover:text-brand">Contact</Link>
               </nav>
+              <NavbarSearch />
               {/* R2: primary Order now CTA + Call button + e-commerce cart + mobile hamburger */}
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <a

@@ -6,6 +6,7 @@ import { preload } from "react-dom";
 import { Suspense } from "react";
 import { AddToBasket } from "@/components/basket";
 import { CategoryArt, MiniIcon } from "@/components/food-art";
+import { MobileHomeSearchBar } from "@/components/header-search";
 import { FoodPicture, HOME_DEFAULTS } from "@/components/home-photos";
 import { HomeOfferCards, OfferBadge } from "@/components/live-offers";
 import { PostcodeCheck } from "@/components/postcode-check";
@@ -99,6 +100,8 @@ export default async function Home() {
     <main className="bg-ink">
       <RestaurantJsonLd menu={menu} hours={hours} contact={contact} areas={zones.map((z) => z.district)} photoCloud={photoCloud} />
       <FaqJsonLd faqs={faqs} />
+
+      <MobileHomeSearchBar />
 
       {/* ---- HERO (dark studio backdrop with floating burgers, atmospheric blur & inline burger headline) --- */}
       <section className="relative isolate flex min-h-[540px] items-center overflow-hidden bg-[#070707] sm:min-h-[600px] lg:min-h-[650px]">
