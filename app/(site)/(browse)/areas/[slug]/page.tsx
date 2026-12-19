@@ -14,7 +14,7 @@ import { pageMetadata } from "@/lib/seo";
 import { weekTimetable } from "@/lib/shop-status";
 import { getLiveZones, getZoneBySlug } from "@/lib/zones-public";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 export async function generateStaticParams() {
   try {

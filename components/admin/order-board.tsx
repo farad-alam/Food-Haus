@@ -8,9 +8,10 @@ import type { Dashboard } from "@/lib/admin/dashboard";
 import { LoadingSpinner } from "@/components/loading-ui";
 import { emitAdminEvent, PageHeader } from "./ui";
 
-// Live order board (R9.3-R9.6, R13.10). Polls every 3 s; a new order rings and
-// flashes until it is accepted or rejected. If the server cannot be reached for
-// 15 s a red bar says so, because a silent board means missed orders.
+// Live order board (R9.3-R9.6, R13.10). Polls every 10 s while the tab is visible;
+// pauses automatically in background tabs so the database can sleep when idle. A new
+// order rings and flashes until accepted or rejected. If the server cannot be reached
+// for 35 s while visible, a red bar says so.
 
 type Feed = {
   active: BoardOrder[];
@@ -23,8 +24,9 @@ type Feed = {
 
 type StageFilter = "all" | "received" | "preparing" | "ready" | "out_for_delivery";
 
-const POLL_MS = 3000;
-const LOST_AFTER_MS = 15_000;
+const POLL_MS = 10_000;
+const STATS_POLL_MS = 120_000;
+const LOST_AFTER_MS = 35_000;
 const PREP_PRESETS = [10, 15, 20, 25, 30, 40, 50, 60];
 const REJECT_PRESETS = ["We are too busy right now", "We have run out of an item", "We are closing soon"];
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" });
@@ -52,6 +54,7 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
   const [stage, setStage] = useState<StageFilter>("all");
   const [lastOk, setLastOk] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [tabHidden, setTabHidden] = useState(() => typeof document !== "undefined" && document.visibilityState !== "visible");
   const [signedOut, setSignedOut] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -88,26 +91,53 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
 
   useEffect(() => {
     let stop = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const loop = async () => {
-      await refreshRef.current();
-      if (!stop) timer = setTimeout(loop, POLL_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const schedule = () => {
+      if (stop || document.visibilityState !== "visible") return;
+      timer = setTimeout(loop, POLL_MS);
     };
-    void loop();
-    const clockTimer = setInterval(() => setNow(Date.now()), 1000);
+
+    const loop = async () => {
+      if (stop || document.visibilityState !== "visible") return;
+      await refreshRef.current();
+      schedule();
+    };
+
+    const onVisibility = () => {
+      const hidden = document.visibilityState !== "visible";
+      setTabHidden(hidden);
+      clearTimeout(timer);
+      if (!hidden && !stop) {
+        setLastOk(Date.now());
+        setNow(Date.now());
+        void loop();
+      }
+    };
+
+    if (document.visibilityState === "visible") void loop();
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const clockTimer = setInterval(() => {
+      if (document.visibilityState === "visible") setNow(Date.now());
+    }, 1000);
+
     return () => {
       stop = true;
       clearTimeout(timer);
       clearInterval(clockTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
-  // Owner/manager quick-glance daily totals (refreshes every 30 s, never blocks the live board).
+  // Owner/manager quick-glance daily totals (refreshes every 2 min while visible, never blocks the live board).
   useEffect(() => {
     if (!canReports) return;
     let stop = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     const loadStats = async () => {
+      if (stop || document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/api/admin/dashboard", { cache: "no-store" });
         if (!stop && res.ok) {
@@ -117,12 +147,21 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
       } catch {
         /* ignore */
       }
-      if (!stop) timer = setTimeout(loadStats, 30_000);
+      if (!stop && document.visibilityState === "visible") timer = setTimeout(loadStats, STATS_POLL_MS);
     };
-    void loadStats();
+
+    const onVisibility = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === "visible" && !stop) void loadStats();
+    };
+
+    if (document.visibilityState === "visible") void loadStats();
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
       stop = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [canReports]);
 
@@ -192,7 +231,7 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
     await refresh();
   }
 
-  const lost = (lastOk ?? mountedAt) < now - LOST_AFTER_MS;
+  const lost = !tabHidden && (lastOk ?? mountedAt) < now - LOST_AFTER_MS;
   const groups: { key: Exclude<StageFilter, "all">; title: string; badgeCls: string; orders: BoardOrder[] }[] = [
     { key: "received", title: "New", badgeCls: "bg-brand text-black", orders: feed?.active.filter((o) => o.status === "received") ?? [] },
     { key: "preparing", title: "Preparing", badgeCls: "bg-amber-400/20 text-amber-300", orders: feed?.active.filter((o) => o.status === "preparing") ?? [] },
@@ -217,7 +256,7 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
 
       <PageHeader
         title="Live Order Board"
-        subtitle="New orders appear automatically every 3 seconds."
+        subtitle="New orders appear automatically every 10 seconds while this tab is open."
         action={
           soundOn ? (
             <span className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-sm font-bold text-emerald-300" role="status">

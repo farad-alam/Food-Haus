@@ -20,7 +20,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/menu",
 });
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 // R10.9: menu data ships in the HTML — no spinner on first view.
 export default async function MenuPage() {

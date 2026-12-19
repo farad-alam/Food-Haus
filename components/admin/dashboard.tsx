@@ -20,26 +20,39 @@ function Stat({ label, value, sub, accent }: { label: string; value: string; sub
   );
 }
 
+const DASHBOARD_POLL_MS = 120_000;
+
 export function DashboardView() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let stop = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     const load = async () => {
+      if (stop || document.visibilityState !== "visible") return;
       const o = await api("GET", "/api/admin/dashboard");
       if (stop) return;
       if (o.ok) {
         setData(o.data as unknown as Dashboard);
         setError("");
       } else setError(failMessage(o));
-      timer = setTimeout(load, 30_000);
+      if (document.visibilityState === "visible") timer = setTimeout(load, DASHBOARD_POLL_MS);
     };
-    void load();
+
+    const onVisibility = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === "visible" && !stop) void load();
+    };
+
+    if (document.visibilityState === "visible") void load();
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
       stop = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
@@ -61,7 +74,7 @@ export function DashboardView() {
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-5 sm:px-6 sm:py-6">
       <PageHeader
         title="Sales Reports"
-        subtitle="Live trading figures matching the daily sales email. Auto-refreshes every 30 seconds."
+        subtitle="Live trading figures matching the daily sales email. Auto-refreshes every 2 minutes while open."
         action={
           <Link href="/admin/history" className="btn btn-ghost !min-h-[44px] !rounded-xl text-sm">
             Order history →

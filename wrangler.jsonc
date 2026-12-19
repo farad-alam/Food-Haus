@@ -33,9 +33,10 @@
       "vars": { "APP_ENV": "production" }
     }
   },
-  // Cron Triggers (UTC). Every 5 minutes: cancel unpaid card orders older than 45 min and prune
-  // old counters, sessions and tokens (lib/maintenance.ts). Needs the CRON_SECRET secret:
+  // Cron Triggers (UTC). Once daily at 04:00 UTC: cancel unpaid card orders older than 45 min and prune
+  // old counters, sessions and tokens (lib/maintenance.ts). Keeping this daily lets Neon auto-suspend
+  // when the site is idle instead of waking the database 24/7. Needs the CRON_SECRET secret:
   //   openssl rand -base64 32 | wrangler secret put CRON_SECRET
-  "triggers": { "crons": ["*/5 * * * *"] }
+  "triggers": { "crons": ["0 4 * * *"] }
   // TODO: the daily sales report adds a second cron (requirements R9.12).
 }

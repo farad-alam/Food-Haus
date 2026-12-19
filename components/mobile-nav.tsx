@@ -46,7 +46,7 @@ export function MobileNav({ phoneHref, phoneText }: { phoneHref: string; phoneTe
           <div className="fixed inset-0 z-50 flex sm:hidden" role="dialog" aria-modal="true" aria-label="Site navigation">
             <button type="button" aria-label="Close navigation" onClick={() => setOpen(false)} className="fixed inset-0 bg-black/75 backdrop-blur-xs" />
 
-            <div className="relative z-10 ml-auto flex h-dvh w-72 max-w-[85vw] flex-col border-l border-line bg-[#101010] text-text shadow-2xl">
+            <div className="relative z-10 ml-auto flex h-dvh w-72 max-w-[85vw] flex-col border-l border-line bg-ink text-text shadow-2xl">
               <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
                 <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2.5 font-display text-xl leading-none tracking-wider text-text no-underline">
                   {/* eslint-disable-next-line @next/next/no-img-element -- 36 px static logo */}

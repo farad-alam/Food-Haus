@@ -7,7 +7,7 @@ import { areaIsIndexable, areaSlug } from "@/lib/areas";
 import { getLiveZones } from "@/lib/zones-public";
 import { getSanityConfig, listPosts } from "@/lib/sanity";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 // Area pages (/areas/[slug]) and blog articles join the sitemap only once
 // their content is real (R11.6) — nothing templated-and-empty is listed.

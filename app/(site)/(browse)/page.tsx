@@ -37,7 +37,7 @@ export const metadata: Metadata = pageMetadata({
 // built-in photo the owner supplied (components/home-photos.tsx), else our own drawn art. The built-in photos
 // are decoration for this page only and are never attached to a menu item (item photos are the shop's real
 // food). All decoration is static: no JavaScript, no autoplay, no carousels, nothing moves on its own (R10).
-export const revalidate = 300;
+export const revalidate = 86400;
 
 export default async function Home() {
   const [menu, contact, { hours }, home, zones] = await Promise.all([

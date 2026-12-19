@@ -6,7 +6,7 @@ import { fullAddress } from "@/lib/contact-format";
 import { pageMetadata } from "@/lib/seo";
 import { shop } from "@/lib/shop";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 export const metadata: Metadata = pageMetadata({
   title: "About Food Haus — Halal Burgers & Takeaway in Luton",
