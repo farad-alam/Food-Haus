@@ -131,6 +131,17 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
                   {contact.registeredOffice && <> Registered office: {contact.registeredOffice}.</>}
                   {contact.vatNumber && <> VAT no. {contact.vatNumber}.</>}
                 </p>
+                <p>
+                  Design &amp; development by{" "}
+                  <a
+                    href="https://www.motionbite.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-text transition-colors hover:text-amber"
+                  >
+                    MotionBite
+                  </a>
+                </p>
                 <p><Link href="/privacy" className="hover:text-amber">Privacy policy</Link> · <Link href="/cookies" className="hover:text-amber">Cookies</Link></p>
               </div>
             </div>

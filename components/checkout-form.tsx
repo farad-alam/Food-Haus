@@ -62,9 +62,6 @@ export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
   const [cardAvailable, setCardAvailable] = useState<boolean | null>(null);
   const [postcode, setPostcode] = useState("");
   const [form, setForm] = useState({ name: "", phone: "", email: "", address: "" });
-  const [promoInput, setPromoInput] = useState("");
-  const [promo, setPromo] = useState("");
-  const [promoMsg, setPromoMsg] = useState("");
   const [quoteNetErr, setQuoteNetErr] = useState("");
   const [quoteRetry, setQuoteRetry] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -77,7 +74,7 @@ export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
   const items = lines.map((l) => ({ itemId: l.id, quantity: l.qty, optionIds: l.optionIds }));
   const pc = orderType === "delivery" ? parsePostcode(postcode) : null;
   const canQuote = items.length > 0 && (orderType === "collection" || pc !== null);
-  const reqKey = JSON.stringify({ items, orderType, paymentMethod: payment, postcode: pc?.formatted, promoCode: promo || undefined });
+  const reqKey = JSON.stringify({ items, orderType, paymentMethod: payment, postcode: pc?.formatted });
   const [quote, setQuote] = useState<{ key: string; out: QuoteOut } | null>(null);
 
   useEffect(() => {
@@ -101,12 +98,6 @@ export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
           if (!out.cardAvailable) setPayment("cash");
         }
         setQuote({ key: reqKey, out });
-        const errs = !out.ok && Array.isArray(out.errors) ? out.errors : [];
-        const bad = errs.find((e) => e.code.startsWith("PROMO_"));
-        if (bad) {
-          setPromoMsg(bad.message);
-          setPromo("");
-        }
       } catch (err) {
         if ((err as Error)?.name !== "AbortError") {
           setQuoteNetErr("Connection issue while updating your total. Tap retry.");
@@ -123,8 +114,7 @@ export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
   const loading = canQuote && !current && !quoteNetErr;
   const ok = current?.ok ? current : null;
   const zone = current?.zone ?? null;
-  const rawErrors = current && !current.ok ? (Array.isArray(current.errors) ? current.errors : current.message ? [{ code: "ERROR", message: current.message }] : []) : [];
-  const errors = rawErrors.filter((e) => !e.code.startsWith("PROMO_"));
+  const errors = current && !current.ok ? (Array.isArray(current.errors) ? current.errors : current.message ? [{ code: "ERROR", message: current.message }] : []) : [];
   const badItemIds = new Set(errors.filter((e) => e.itemId).map((e) => e.itemId!));
   const closed = current && !current.open ? (current.closedMessage ?? "We are closed right now.") : null;
   const lineTotal = (index: number, qty: number, price: number) => ok?.lines[index]?.lineTotal ?? qty * price;
@@ -192,7 +182,6 @@ export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
           orderType,
           paymentMethod: payment,
           ...details,
-          promoCode: promo || undefined,
           turnstileToken: token ?? undefined,
         }),
       });
@@ -506,47 +495,14 @@ export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
               })}
             </ul>
 
-            {/* Promo code */}
-            <div className="mt-3 border-t border-line pt-3">
-              <div className="flex gap-2">
-                <input
-                  aria-label="Promo code"
-                  name="promo"
-                  placeholder="Promo code"
-                  className="min-h-[44px] flex-1 rounded-xl border border-line bg-surface-2 px-3 text-sm uppercase text-text placeholder:normal-case placeholder:text-muted/60 focus:border-brand focus:outline-none"
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  value={promoInput}
-                  onChange={(e) => {
-                    setPromoInput(e.target.value);
-                    setPromoMsg("");
-                  }}
-                  maxLength={40}
-                />
-                <button
-                  type="button"
-                  className="btn btn-ghost !min-h-[44px] shrink-0 !rounded-xl !px-4 text-sm"
-                  disabled={!promoInput.trim()}
-                  onClick={() => {
-                    setPromo(promoInput.trim());
-                    setPromoMsg("");
-                  }}
-                >
-                  Apply
-                </button>
-              </div>
-              <p className="mt-1.5 min-h-4 text-xs font-bold" role="status">
-                {promoMsg ? (
-                  <span className="text-red-400">{promoMsg}</span>
-                ) : ok?.appliedOffer ? (
-                  <span className="text-emerald-400">✓ Offer applied: {ok.appliedOffer.name}</span>
-                ) : null}
-              </p>
-            </div>
-
             {/* Totals & errors */}
             <section aria-labelledby="total-h" aria-live="polite" className="mt-3 border-t border-line pt-3">
               <h2 id="total-h" className="sr-only">Order total</h2>
+              {ok?.appliedOffer && (
+                <p className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-400" role="status">
+                  ✓ Offer applied: {ok.appliedOffer.name}
+                </p>
+              )}
               {quoteNetErr && (
                 <div role="alert" className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs font-bold text-red-300">
                   <span>{quoteNetErr}</span>
