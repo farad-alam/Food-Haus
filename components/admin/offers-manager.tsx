@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { londonLocalToUtc, utcToLondonLocal } from "@/lib/london-time";
 import { parsePounds, penceToInput } from "@/lib/money";
 import { describeConditions, describeDeal, type OfferChannel, type OfferType } from "@/lib/offers";
@@ -89,11 +89,69 @@ export function OffersManager() {
 function OfferCard({ offer: o, categories, reload }: { offer: OfferView; categories: Data["categories"]; reload: () => void }) {
   const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const facts = {
     type: o.type, value: o.value, categoryName: o.appliesToCategory, channel: o.channel, code: o.code, minSpend: o.minSpend,
     startsAt: o.startsAt ? new Date(o.startsAt) : null, endsAt: o.endsAt ? new Date(o.endsAt) : null, usageLimit: o.usageLimit, usedCount: o.usedCount,
   };
   const st = STATUS[o.status];
+
+  async function downscaleBanner(file: File): Promise<Blob> {
+    if (file.size <= 1_400_000) return file;
+    const bmp = await createImageBitmap(file);
+    try {
+      const maxW = 1200;
+      const scale = bmp.width > maxW ? maxW / bmp.width : 1;
+      const w = Math.max(200, Math.round(bmp.width * scale));
+      const h = Math.max(150, Math.round(bmp.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return file;
+      ctx.drawImage(bmp, 0, 0, w, h);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.86));
+      return blob ?? file;
+    } finally {
+      bmp.close();
+    }
+  }
+
+  async function uploadPhoto(file: File) {
+    setUploading(true);
+    setMsg("");
+    try {
+      const prepared = await downscaleBanner(file);
+      const fd = new FormData();
+      fd.append("file", prepared, prepared instanceof File ? prepared.name : "offer-banner.webp");
+      const res = await fetch(`/api/admin/offers/${o.id}/photo`, { method: "POST", body: fd });
+      const out = (await res.json()) as { ok?: boolean; message?: string };
+      if (res.ok && out.ok) {
+        reload();
+      } else {
+        setMsg(out.message ?? "Could not upload offer banner.");
+      }
+    } catch {
+      setMsg("Could not upload offer banner. Check your connection and try again.");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function removePhoto() {
+    if (!window.confirm(`Remove the custom banner for “${o.name}”? It will fall back to the default category photo.`)) return;
+    setUploading(true);
+    setMsg("");
+    try {
+      const out = await api("DELETE", `/api/admin/offers/${o.id}/photo`);
+      if (out.ok) reload();
+      else setMsg(failMessage(out));
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function endNow() {
     if (!window.confirm(`End “${o.name}” now? Customers will not be able to use it.`)) return;
@@ -127,6 +185,54 @@ function OfferCard({ offer: o, categories, reload }: { offer: OfferView; categor
           <button type="button" className={btn} onClick={remove}>Delete</button>
         </div>
       </div>
+
+      {/* Offer Banner Image uploader with explicit recommended dimensions */}
+      <div className="mt-3 flex flex-col gap-3 rounded-xl border border-line bg-ink/40 p-3 sm:flex-row sm:items-center">
+        <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-lg border border-line bg-ink sm:w-44">
+          {/* eslint-disable-next-line @next/next/no-img-element -- 16:9 offer banner preview */}
+          <img src={o.imageUrl} alt={o.name} className="h-full w-full object-cover" />
+          <span className={`absolute left-1.5 top-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${o.hasCustomImage ? "bg-emerald-500 text-black" : "bg-black/75 text-neutral-200"}`}>
+            {o.hasCustomImage ? "Custom banner" : "Default photo"}
+          </span>
+        </div>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="text-xs font-bold text-text">Hot Offer Banner Image</p>
+          <p className="text-xs text-muted">
+            Recommended size: <strong className="text-brand">1200 × 675 px</strong> (16:9 landscape) · WebP, JPG or PNG · Max 5 MB
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void uploadPhoto(f);
+              }}
+            />
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileRef.current?.click()}
+              className="btn btn-primary !min-h-[38px] !rounded-xl !px-3.5 !py-1.5 text-xs"
+            >
+              {uploading ? "Uploading…" : o.hasCustomImage ? "Replace image" : "Upload image"}
+            </button>
+            {o.hasCustomImage && (
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={removePhoto}
+                className={btn}
+              >
+                Remove image
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-2.5 text-xs text-muted">
         <span>{o.code ? <>Promo code: <strong className="rounded bg-ink px-1.5 py-0.5 font-mono text-text">{o.code}</strong></> : "Automatic (no code needed)"}</span>
         <span>Used {o.usedCount}{o.usageLimit != null ? ` of ${o.usageLimit}` : ""} time{o.usedCount === 1 ? "" : "s"}</span>

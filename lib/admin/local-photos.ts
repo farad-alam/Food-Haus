@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { item, menuPhoto, settings } from "@/db/schema";
+import { item, menuPhoto, offer, settings } from "@/db/schema";
 import type { Db } from "@/lib/db/client";
 import { parseHomeImages } from "@/lib/home-images";
 import { imageDimensions } from "@/lib/photos/dimensions";
@@ -38,11 +38,12 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 export async function cleanupLocalPhotoIfUnused(db: Db, photoKey: string | null | undefined): Promise<void> {
   if (!isLocalPhotoId(photoKey)) return;
-  const [usedItem, [homeRow]] = await Promise.all([
+  const [usedItem, usedOffer, [homeRow]] = await Promise.all([
     db.select({ id: item.id }).from(item).where(eq(item.photo, photoKey)).limit(1),
+    db.select({ id: offer.id }).from(offer).where(eq(offer.imageKey, photoKey)).limit(1),
     db.select({ h: settings.homeImages }).from(settings).where(eq(settings.id, 1)).limit(1),
   ]);
-  if (usedItem.length > 0) return;
+  if (usedItem.length > 0 || usedOffer.length > 0) return;
   const home = parseHomeImages(homeRow?.h);
   if (home.hero?.key === photoKey || home.banner === photoKey || Object.values(home.categories).includes(photoKey)) return;
   await db.delete(menuPhoto).where(eq(menuPhoto.id, photoKey.slice(6)));
