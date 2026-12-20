@@ -35,6 +35,13 @@ describe("customer email", () => {
   it("collection orders do not promise a delivery-bag allergen list", () => {
     expect(renderCustomerEmail({ ...o, type: "collection" }, "https://x", DEFAULT_CONTACT).text).not.toContain("delivery bag");
   });
+  it("shows distinct branded status badges for paid card vs cash orders", () => {
+    expect(m.html).toContain("Order Placed · Pay Cash");
+    const paid = renderCustomerEmail({ ...o, paymentMethod: "card", paymentStatus: "paid" }, "https://foodhaus.test", DEFAULT_CONTACT);
+    expect(paid.html).toContain("Payment Complete · Order Placed");
+    expect(paid.html).toContain("FOOD <span");
+    expect(paid.html).not.toContain("<img");
+  });
 });
 
 describe("shop alert email", () => {
@@ -46,6 +53,12 @@ describe("shop alert email", () => {
     expect(m.text).toContain("no onions");
     expect(m.text + m.html + m.subject).not.toContain("Eve");
     expect(m.html).not.toContain("<img");
+  });
+  it("marks paid card orders clearly without customer PII", () => {
+    const paid = renderShopEmail({ ...o, paymentMethod: "card", paymentStatus: "paid" });
+    expect(paid.subject).toBe("New order 1042 - DELIVERY - PAID");
+    expect(paid.html).toContain("PAID by card £17.48");
+    expect(paid.text + paid.html + paid.subject).not.toContain("Eve");
   });
 });
 

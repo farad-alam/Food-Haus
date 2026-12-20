@@ -71,23 +71,75 @@ export function renderCustomerEmail(o: EmailOrder, siteUrl: string, contact: Con
     `Food Haus, ${address}. Phone ${phone}.`,
   ].join("\n");
 
+  const isCardPaid = o.paymentMethod === "card" && o.paymentStatus === "paid";
+  const badge = isCardPaid
+    ? { bg: "#dcfce7", fg: "#166534", label: "✓ Payment Complete · Order Placed" }
+    : o.paymentMethod === "cash"
+      ? { bg: "#fef3c7", fg: "#92400e", label: "✓ Order Placed · Pay Cash" }
+      : { bg: "#e5e7eb", fg: "#111827", label: "✓ Order Placed" };
+
   const rows = o.items
-    .map((i) => `<tr><td style="padding:4px 0">${escapeHtml(itemText(i))}</td><td align="right" style="padding:4px 0">${formatPenceExact(i.lineTotal)}</td></tr>`)
+    .map(
+      (i) =>
+        `<tr><td style="padding:10px 0;border-bottom:1px solid #f0ebe3;font-size:14px;color:#18181b;line-height:1.4">${escapeHtml(itemText(i))}</td><td align="right" style="padding:10px 0 10px 12px;border-bottom:1px solid #f0ebe3;font-size:14px;font-weight:700;color:#18181b;white-space:nowrap">${formatPenceExact(i.lineTotal)}</td></tr>`,
+    )
     .join("");
   const totalRows = totals
-    .map(([k, v]) => `<tr><td style="padding:2px 0">${k}</td><td align="right" style="padding:2px 0">${v}</td></tr>`)
+    .map(([k, v]) => {
+      const isTotal = k === "Total";
+      const isOffer = k === "Offer";
+      const color = isOffer ? "#15803d" : isTotal ? "#111111" : "#52525b";
+      const weight = isTotal ? "800" : isOffer ? "700" : "600";
+      const size = isTotal ? "16px" : "14px";
+      const top = isTotal ? "border-top:1px solid #e5ddd2;padding-top:10px;" : "";
+      return `<tr><td style="padding:4px 0;${top}font-size:${size};font-weight:${weight};color:${color}">${k}</td><td align="right" style="padding:4px 0;${top}font-size:${size};font-weight:${weight};color:${color};white-space:nowrap">${v}</td></tr>`;
+    })
     .join("");
-  const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#111;max-width:560px;margin:0 auto;padding:16px">
-<h1 style="font-size:22px;margin:0 0 8px">Thanks ${escapeHtml(o.name)}, we've got your order</h1>
-<p style="margin:0 0 4px"><strong>Order number ${o.number}</strong></p>
-<p style="margin:0 0 16px">${escapeHtml(how)}</p>
-<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #ddd;border-bottom:1px solid #ddd;margin-bottom:12px">${rows}</table>
-<table width="100%" cellpadding="0" cellspacing="0">${totalRows}</table>
-<p><strong>${escapeHtml(paymentLine(o))}</strong></p>
-${o.note ? `<p>Your note: ${escapeHtml(o.note)}</p>` : ""}
-<p><a href="${escapeHtml(link)}" style="display:inline-block;background:#F47B20;color:#000;padding:12px 20px;text-decoration:none;font-weight:bold;border-radius:6px">Track your order</a></p>
-<p style="background:#fff4e8;padding:12px;border-radius:6px">${escapeHtml(allergen)}</p>
-<p style="color:#555;font-size:13px">Food Haus, ${escapeHtml(address)}. Phone ${escapeHtml(phone)}.</p>
+
+  const html = `<!doctype html><html lang="en"><body style="margin:0;padding:0;background:#f7f3ed;font-family:Arial,Helvetica,sans-serif;color:#18181b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f3ed;padding:24px 12px">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e6dfd5;border-radius:16px;overflow:hidden">
+<tr><td style="background:#101010;padding:20px 24px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      <td>
+        <div style="font-size:22px;font-weight:900;letter-spacing:1.2px;color:#ffffff;line-height:1">FOOD <span style="color:#F47B20">HAUS</span></div>
+        <div style="margin-top:4px;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#d4d4d8">100% Halal · Luton</div>
+      </td>
+      <td align="right" valign="middle">
+        <span style="display:inline-block;background:#262626;border:1px solid #3f3f46;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:800;color:#F47B20;white-space:nowrap">Order #${o.number}</span>
+      </td>
+    </tr>
+  </table>
+</td></tr>
+<tr><td style="padding:24px">
+  <div style="display:inline-block;background:${badge.bg};color:${badge.fg};font-size:12px;font-weight:800;padding:6px 12px;border-radius:999px;margin-bottom:14px">${badge.label}</div>
+  <h1 style="margin:0 0 8px;font-size:22px;line-height:1.25;color:#111111">Thanks ${escapeHtml(o.name)}, we've got your order!</h1>
+  <p style="margin:0 0 18px;font-size:14px;color:#52525b"><strong>${escapeHtml(how)}</strong></p>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #101010;margin-bottom:12px">${rows}</table>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7f2;border-radius:12px;padding:12px 14px;margin-bottom:16px">${totalRows}</table>
+
+  <p style="margin:0 0 16px;font-size:14px;font-weight:700;color:#18181b">${escapeHtml(paymentLine(o))}</p>
+  ${o.note ? `<div style="margin:0 0 18px;padding:12px 14px;background:#f4f4f5;border-radius:10px;font-size:13px;color:#27272a"><strong>Your note:</strong> ${escapeHtml(o.note)}</div>` : ""}
+
+  <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px">
+    <tr><td style="background:#F47B20;border-radius:999px">
+      <a href="${escapeHtml(link)}" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:800;color:#101010;text-decoration:none">Track your live order →</a>
+    </td></tr>
+  </table>
+
+  <div style="background:#fff4e8;border-left:4px solid #F47B20;padding:12px 14px;border-radius:8px;font-size:12.5px;line-height:1.5;color:#3f3f46">${escapeHtml(allergen)}</div>
+</td></tr>
+<tr><td style="background:#faf7f2;border-top:1px solid #ece5db;padding:16px 24px;font-size:12px;color:#71717a;line-height:1.5">
+  <strong style="color:#18181b">Food Haus</strong> · ${escapeHtml(address)}<br>
+  Phone: ${escapeHtml(phone)}
+</td></tr>
+</table>
+</td></tr>
+</table>
 </body></html>`;
 
   return { to: "", subject: `Food Haus order ${o.number} confirmed`, text, html };
@@ -98,9 +150,24 @@ export function renderShopEmail(o: EmailOrder): EmailMessage & { subject: string
   const kind = o.type === "delivery" ? "DELIVERY" : "COLLECTION";
   const lines = o.items.map(itemText);
   const text = [`New order ${o.number}: ${kind}`, pay, "", ...lines, ...(o.note ? ["", `Note: ${o.note}`] : [])].join("\n");
-  const html = `<!doctype html><html><body style="font-family:Arial,sans-serif">
-<h1>New order ${o.number}: ${kind}</h1><p><strong>${escapeHtml(pay)}</strong></p>
-<ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>${o.note ? `<p>Note: ${escapeHtml(o.note)}</p>` : ""}
+  const payBg = o.paymentMethod === "cash" ? "#fef3c7" : "#dcfce7";
+  const payFg = o.paymentMethod === "cash" ? "#92400e" : "#166534";
+  const html = `<!doctype html><html lang="en"><body style="margin:0;padding:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:20px 12px">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden">
+<tr><td style="background:#101010;padding:16px 20px;color:#ffffff">
+  <div style="font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#F47B20">Food Haus Kitchen Backup Alert</div>
+  <h1 style="margin:6px 0 0;font-size:22px;line-height:1.2;color:#ffffff">New order #${o.number} · ${kind}</h1>
+</td></tr>
+<tr><td style="padding:20px">
+  <div style="display:inline-block;background:${payBg};color:${payFg};font-size:14px;font-weight:800;padding:8px 14px;border-radius:10px;margin-bottom:16px">${escapeHtml(pay)}</div>
+  <ul style="margin:0;padding-left:20px;font-size:15px;line-height:1.65;color:#111111">${lines.map((l) => `<li style="margin-bottom:4px"><strong>${escapeHtml(l)}</strong></li>`).join("")}</ul>
+  ${o.note ? `<div style="margin-top:16px;padding:12px 14px;background:#fff4e8;border-left:4px solid #F47B20;border-radius:8px;font-size:14px;color:#18181b"><strong>Customer note:</strong> ${escapeHtml(o.note)}</div>` : ""}
+</td></tr>
+</table>
+</td></tr>
+</table>
 </body></html>`;
   return { to: "", subject: `New order ${o.number} - ${kind} - ${o.paymentMethod === "cash" ? "CASH" : "PAID"}`, text, html };
 }
