@@ -415,10 +415,12 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ---- GOOGLE REVIEWS: renders nothing until configured; loads Google only after first paint --------- */}
+      {/* ---- GOOGLE REVIEWS: synced automatically from Google Maps via Featurable (24h cached) -------------- */}
       <section id="reviews" className="bg-[#fbf4ea] text-ink">
         <div className="mx-auto max-w-6xl px-4 pb-12 empty:hidden [&>section]:rounded-3xl [&>section]:border [&>section]:border-ink/10 [&>section]:bg-ink [&>section]:p-6 [&>section]:text-text [&>section]:shadow-lg sm:[&>section]:p-8">
-          <ReviewsBlock />
+          <Suspense fallback={null}>
+            <ReviewsBlock />
+          </Suspense>
         </div>
       </section>
 

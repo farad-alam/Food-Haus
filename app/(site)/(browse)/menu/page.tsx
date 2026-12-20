@@ -85,7 +85,11 @@ export default async function MenuPage() {
       <div className="mx-auto max-w-5xl px-4 pt-5 sm:pt-6">
         <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl">Order Halal Burgers Online in Luton</h1>
         <p className="mt-1 text-sm text-muted sm:text-base">Everything is halal. Prices include VAT.</p>
-        <div className="mt-2 max-w-xs sm:mt-3"><ReviewsBadge /></div>
+        <div className="mt-2 max-w-xs sm:mt-3">
+          <Suspense fallback={null}>
+            <ReviewsBadge />
+          </Suspense>
+        </div>
       </div>
 
       <MenuBrowser categories={browserCategories} phone={phone} categoryOffers={categoryOffers} />
