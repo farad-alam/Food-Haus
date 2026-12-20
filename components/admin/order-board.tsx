@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPenceExact } from "@/lib/money";
+import { formatNextWake, isBoardSleeping, type BoardSchedule } from "@/lib/admin/board-sleep";
 import type { BoardOrder } from "@/lib/admin/orders";
 import type { Dashboard } from "@/lib/admin/dashboard";
 import { LoadingSpinner } from "@/components/loading-ui";
 import { emitAdminEvent, PageHeader } from "./ui";
 
-// Live order board (R9.3-R9.6, R13.10). Polls every 10 s while the tab is visible;
-// pauses automatically in background tabs so the database can sleep when idle. A new
-// order rings and flashes until accepted or rejected. If the server cannot be reached
-// for 35 s while visible, a red bar says so.
+// Live order board (R9.3-R9.6, R13.10).
+// - Visible tab: polls every 10 s.
+// - Background tab with Sound ON: keeps polling every 30 s so the alarm rings immediately.
+// - Background tab with Sound OFF: pauses polling completely so Neon can sleep.
+// - After-hours auto-sleep: stops ALL polling and turns off sound 5 min after closing
+//   (11:05 PM UK time for 3pm–11pm), even if unfinished orders remain, so DB sleeps overnight.
 
 type Feed = {
   active: BoardOrder[];
@@ -25,8 +28,10 @@ type Feed = {
 type StageFilter = "all" | "received" | "preparing" | "ready" | "out_for_delivery";
 
 const POLL_MS = 10_000;
+const BG_POLL_MS = 30_000;
 const STATS_POLL_MS = 120_000;
-const LOST_AFTER_MS = 35_000;
+const LOST_AFTER_MS = 45_000;
+const EMPTY_SCHEDULE: BoardSchedule = { hours: [], closures: [] };
 const PREP_PRESETS = [10, 15, 20, 25, 30, 40, 50, 60];
 const REJECT_PRESETS = ["We are too busy right now", "We have run out of an item", "We are closing soon"];
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" });
@@ -48,7 +53,15 @@ function beep(ctx: AudioContext) {
   }
 }
 
-export function OrderBoard({ canReports = false, canHistory = false }: { canReports?: boolean; canHistory?: boolean }) {
+export function OrderBoard({
+  canReports = false,
+  canHistory = false,
+  schedule = EMPTY_SCHEDULE,
+}: {
+  canReports?: boolean;
+  canHistory?: boolean;
+  schedule?: BoardSchedule;
+}) {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [todayStats, setTodayStats] = useState<{ orders: number; revenue: number } | null>(null);
   const [stage, setStage] = useState<StageFilter>("all");
@@ -63,6 +76,24 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
   const audio = useRef<AudioContext | null>(null);
   const wake = useRef<WakeLockSentinel | null>(null);
   const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const soundOnRef = useRef(soundOn);
+  const scheduleRef = useRef(schedule);
+  const didInitialLoadRef = useRef(false);
+
+  const asleep = isBoardSleeping(schedule, new Date(now));
+  const asleepRef = useRef(asleep);
+
+  useEffect(() => {
+    soundOnRef.current = soundOn;
+  }, [soundOn]);
+
+  useEffect(() => {
+    scheduleRef.current = schedule;
+  }, [schedule]);
+
+  useEffect(() => {
+    asleepRef.current = asleep;
+  }, [asleep]);
 
   const refresh = useCallback(async () => {
     try {
@@ -89,55 +120,99 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
     refreshRef.current = refresh;
   }, [refresh]);
 
+  // One-shot initial load so opening /admin after hours still displays existing orders once
   useEffect(() => {
+    if (didInitialLoadRef.current) return;
+    didInitialLoadRef.current = true;
+    void refreshRef.current();
+  }, []);
+
+  // Wall-clock tick: 1 s when visible, 30 s check when hidden (pure browser clock, 0 DB calls).
+  // Automatically disables sound when crossing into after-hours sleep (11:05 PM UK time).
+  useEffect(() => {
+    const tick = () => {
+      const ts = Date.now();
+      setNow(ts);
+      if (soundOnRef.current && isBoardSleeping(scheduleRef.current, new Date(ts))) {
+        soundOnRef.current = false;
+        setSoundOn(false);
+      }
+    };
+    const fast = setInterval(() => {
+      if (document.visibilityState === "visible") tick();
+    }, 1000);
+    const slow = setInterval(() => {
+      if (document.visibilityState !== "visible") tick();
+    }, BG_POLL_MS);
+    return () => {
+      clearInterval(fast);
+      clearInterval(slow);
+    };
+  }, []);
+
+  // Adaptive order polling:
+  // - Sleeping (after 11:05 PM UK / before opening): NEVER auto-poll (even with unfinished orders).
+  // - Awake + visible tab: poll every 10 s.
+  // - Awake + hidden tab + Sound ON: keep polling every 30 s so the alarm rings in background tabs.
+  // - Awake + hidden tab + Sound OFF: pause polling completely.
+  useEffect(() => {
+    if (asleep) return;
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const schedule = () => {
-      if (stop || document.visibilityState !== "visible") return;
-      timer = setTimeout(loop, POLL_MS);
+    const shouldPoll = () => {
+      if (stop || asleepRef.current) return false;
+      return document.visibilityState === "visible" || soundOnRef.current;
+    };
+
+    const delayMs = () => (document.visibilityState === "visible" ? POLL_MS : BG_POLL_MS);
+
+    const scheduleNext = () => {
+      clearTimeout(timer);
+      if (!shouldPoll()) return;
+      timer = setTimeout(loop, delayMs());
     };
 
     const loop = async () => {
-      if (stop || document.visibilityState !== "visible") return;
+      if (!shouldPoll()) return;
       await refreshRef.current();
-      schedule();
+      scheduleNext();
     };
 
     const onVisibility = () => {
       const hidden = document.visibilityState !== "visible";
       setTabHidden(hidden);
       clearTimeout(timer);
-      if (!hidden && !stop) {
+      if (stop || asleepRef.current) return;
+      if (!hidden) {
         setLastOk(Date.now());
         setNow(Date.now());
         void loop();
+      } else if (soundOnRef.current) {
+        timer = setTimeout(loop, BG_POLL_MS);
       }
     };
 
-    if (document.visibilityState === "visible") void loop();
+    if (shouldPoll()) {
+      timer = setTimeout(loop, delayMs());
+    }
     document.addEventListener("visibilitychange", onVisibility);
-
-    const clockTimer = setInterval(() => {
-      if (document.visibilityState === "visible") setNow(Date.now());
-    }, 1000);
 
     return () => {
       stop = true;
       clearTimeout(timer);
-      clearInterval(clockTimer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, []);
+  }, [asleep, soundOn]);
 
-  // Owner/manager quick-glance daily totals (refreshes every 2 min while visible, never blocks the live board).
+  // Owner/manager quick-glance daily totals (refreshes every 2 min while visible & awake).
   useEffect(() => {
-    if (!canReports) return;
+    if (!canReports || asleep) return;
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const loadStats = async () => {
-      if (stop || document.visibilityState !== "visible") return;
+      if (stop || asleepRef.current || document.visibilityState !== "visible") return;
       try {
         const res = await fetch("/api/admin/dashboard", { cache: "no-store" });
         if (!stop && res.ok) {
@@ -147,12 +222,12 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
       } catch {
         /* ignore */
       }
-      if (!stop && document.visibilityState === "visible") timer = setTimeout(loadStats, STATS_POLL_MS);
+      if (!stop && !asleepRef.current && document.visibilityState === "visible") timer = setTimeout(loadStats, STATS_POLL_MS);
     };
 
     const onVisibility = () => {
       clearTimeout(timer);
-      if (document.visibilityState === "visible" && !stop) void loadStats();
+      if (document.visibilityState === "visible" && !stop && !asleepRef.current) void loadStats();
     };
 
     if (document.visibilityState === "visible") void loadStats();
@@ -163,7 +238,7 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [canReports]);
+  }, [canReports, asleep]);
 
   const newOrders = feed?.active.filter((o) => o.status === "received") ?? [];
   const newCount = newOrders.length;
@@ -207,11 +282,18 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
   }, [soundOn]);
 
   function startTaking() {
+    if (asleep) return;
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     audio.current ??= new Ctx();
     void audio.current.resume();
     beep(audio.current);
     setSoundOn(true);
+  }
+
+  function stopTaking() {
+    setSoundOn(false);
+    void wake.current?.release();
+    wake.current = null;
   }
 
   async function act(o: BoardOrder, body: { action: string; prepMinutes?: number; reason?: string }) {
@@ -231,7 +313,8 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
     await refresh();
   }
 
-  const lost = !tabHidden && (lastOk ?? mountedAt) < now - LOST_AFTER_MS;
+  const lost = !asleep && (!tabHidden || soundOn) && (lastOk ?? mountedAt) < now - LOST_AFTER_MS;
+  const nextWakeLabel = asleep ? formatNextWake(schedule, new Date(now)) : null;
   const groups: { key: Exclude<StageFilter, "all">; title: string; badgeCls: string; orders: BoardOrder[] }[] = [
     { key: "received", title: "New", badgeCls: "bg-brand text-black", orders: feed?.active.filter((o) => o.status === "received") ?? [] },
     { key: "preparing", title: "Preparing", badgeCls: "bg-amber-400/20 text-amber-300", orders: feed?.active.filter((o) => o.status === "preparing") ?? [] },
@@ -256,13 +339,29 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
 
       <PageHeader
         title="Live Order Board"
-        subtitle="New orders appear automatically every 10 seconds while this tab is open."
+        subtitle={
+          asleep
+            ? "Auto-sleep active outside opening hours. Tap Refresh now to check manually."
+            : soundOn
+              ? "Checking every 10s here and every 30s in background tabs · auto-sleeps 5 min after closing."
+              : "Checking every 10s while this tab is open · auto-sleeps 5 min after closing."
+        }
         action={
-          soundOn ? (
-            <span className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-sm font-bold text-emerald-300" role="status">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" aria-hidden="true" />
-              Sound on · screen awake
+          asleep ? (
+            <span className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-sm font-bold text-sky-200" role="status">
+              <span className="h-2.5 w-2.5 rounded-full bg-sky-400" aria-hidden="true" />
+              Auto-sleeping
             </span>
+          ) : soundOn ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-sm font-bold text-emerald-300" role="status">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                Sound on · screen awake
+              </span>
+              <button type="button" className="btn btn-ghost !min-h-[44px] !rounded-xl !px-3 text-xs font-bold" onClick={stopTaking}>
+                Stop sound
+              </button>
+            </div>
           ) : (
             <button type="button" className="btn btn-primary !min-h-[48px] !rounded-xl text-base shadow-sm" onClick={startTaking}>
               Start taking orders (Sound)
@@ -270,6 +369,20 @@ export function OrderBoard({ canReports = false, canHistory = false }: { canRepo
           )
         }
       />
+
+      {asleep && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-500/40 bg-sky-500/10 px-4 py-3 text-sm text-sky-100">
+          <div>
+            <p className="font-bold text-sky-200">Auto-sleep active (outside opening hours)</p>
+            <p className="text-xs text-sky-200/80">
+              Live polling and sound alarm pause automatically 5 minutes after closing to save database usage{nextWakeLabel ? ` — auto-resumes ${nextWakeLabel}` : ""}.
+            </p>
+          </div>
+          <button type="button" className="btn btn-ghost !min-h-[40px] shrink-0 !rounded-xl !px-3.5 text-xs font-bold" onClick={() => void refresh()}>
+            Refresh now
+          </button>
+        </div>
+      )}
 
       {/* Quick-glance summary strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
