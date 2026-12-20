@@ -3,6 +3,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CheckoutForm } from "@/components/checkout-form";
 import { PageSkeleton } from "@/components/loading-ui";
+import type { UpsellCatalogItem } from "@/lib/checkout-upsell";
+import { getMenu } from "@/lib/menu";
+import { resolveMenuItemImage } from "@/lib/menu-photos";
+import { getPhotoCloudName } from "@/lib/photos";
 import { getLiveZones } from "@/lib/zones-public";
 
 export const metadata: Metadata = {
@@ -11,13 +15,36 @@ export const metadata: Metadata = {
 };
 
 export default async function CheckoutPage() {
-  const zones = await getLiveZones().catch(() => []);
+  const [zones, menu] = await Promise.all([
+    getLiveZones().catch(() => []),
+    getMenu().catch(() => null),
+  ]);
   const zoneList = zones.map((z) => ({
     district: z.district,
     fee: z.fee,
     minOrder: z.minOrder,
     estimatedMinutes: z.estimatedMinutes,
   }));
+
+  const photoCloud = getPhotoCloudName();
+  const upsellCatalog: UpsellCatalogItem[] = [];
+  if (menu) {
+    for (const cat of menu.categories) {
+      if (menu.optionGroups[cat.name]?.required) continue;
+      for (const item of cat.items) {
+        if (item.soldOut || !item.visible) continue;
+        const resolved = resolveMenuItemImage(item, photoCloud);
+        upsellCatalog.push({
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          category: item.category,
+          categorySlug: cat.slug,
+          image: resolved ? { src: resolved.src, srcSet: resolved.srcSet, alt: resolved.alt } : null,
+        });
+      }
+    }
+  }
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
@@ -50,7 +77,7 @@ export default async function CheckoutPage() {
 
       {/* useSearchParams (payment-cancelled notice) needs a Suspense boundary */}
       <Suspense fallback={<PageSkeleton label="Loading your cart…" />}>
-        <CheckoutForm zones={zoneList} />
+        <CheckoutForm zones={zoneList} upsellCatalog={upsellCatalog} />
       </Suspense>
     </main>
   );

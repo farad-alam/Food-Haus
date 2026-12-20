@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBasket } from "@/components/basket";
+import { CheckoutUpsell } from "@/components/checkout-upsell";
 import { beginCheckoutEvent, promoAppliedEvent, track } from "@/lib/analytics-events";
+import type { UpsellCatalogItem } from "@/lib/checkout-upsell";
 import { Turnstile } from "@/components/turnstile";
 import { MAX_NOTE } from "@/lib/basket-store";
 import { formatPenceExact } from "@/lib/money";
@@ -50,7 +52,7 @@ const cardCls = "rounded-2xl border border-line bg-surface p-4 sm:p-5";
 const noop = () => () => {};
 const turnstileKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
-export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
+export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[]; upsellCatalog?: UpsellCatalogItem[] }) {
   const router = useRouter();
   const cancelled = useSearchParams().get("cancelled") === "1";
   const { lines, note, count, setQty, setNote } = useBasket();
@@ -119,6 +121,10 @@ export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
   const closed = current && !current.open ? (current.closedMessage ?? "We are closed right now.") : null;
   const lineTotal = (index: number, qty: number, price: number) => ok?.lines[index]?.lineTotal ?? qty * price;
   const displaySubtotal = ok ? ok.subtotal : lines.reduce((n, l) => n + l.qty * l.price, 0);
+  const effectiveMinOrder =
+    orderType === "delivery"
+      ? (zone?.minOrder ?? (zones.length > 0 ? Math.min(...zones.map((z) => z.minOrder)) : 0))
+      : 0;
 
   const needsToken = !!turnstileKey && !token;
   const canSubmit = hydrated && ok !== null && !closed && !submitting && !needsToken;
@@ -256,6 +262,15 @@ export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
           <p className="mt-1 text-xs text-muted">Your cart stays saved — come back once we&apos;re open or call {phoneDisplay(contact.phone)}.</p>
         </div>
       )}
+
+      <CheckoutUpsell
+        variant="banner"
+        catalog={upsellCatalog}
+        subtotal={displaySubtotal}
+        minOrder={effectiveMinOrder}
+        orderType={orderType}
+        onSwitchToCollection={() => switchOrderType("collection")}
+      />
 
       <div className="grid items-start gap-5 lg:grid-cols-12">
         {/* LEFT COLUMN — Customer Flow */}
@@ -494,6 +509,15 @@ export function CheckoutForm({ zones = [] }: { zones?: Zone[] }) {
                 );
               })}
             </ul>
+
+            <CheckoutUpsell
+              variant="summary"
+              catalog={upsellCatalog}
+              subtotal={displaySubtotal}
+              minOrder={effectiveMinOrder}
+              orderType={orderType}
+              onSwitchToCollection={() => switchOrderType("collection")}
+            />
 
             {/* Totals & errors */}
             <section aria-labelledby="total-h" aria-live="polite" className="mt-3 border-t border-line pt-3">
