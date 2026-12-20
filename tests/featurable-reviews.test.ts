@@ -67,6 +67,42 @@ describe("featurable-reviews parser", () => {
     expect(data!.reviews.map((r) => r.authorName)).toEqual(["Sam", "Tariq"]);
   });
 
+  it("parses live Featurable v2 gbpLocationSummary + rating.value + author.avatarUrl shape", () => {
+    const data = parseFeaturablePayload({
+      success: true,
+      widget: {
+        uuid: "961ca019-8b07-487e-9357-935837e3f7ba",
+        gbpLocationSummary: {
+          reviewsCount: 16,
+          rating: 4.6,
+          writeAReviewUri: "https://www.google.com/maps/place/Food+Haus",
+        },
+        reviews: [
+          {
+            id: "dffeea77-22c7-4cb9-8442-0df55e2659a4",
+            author: {
+              name: "John Richardson",
+              avatarUrl: "https://lh3.googleusercontent.com/a/avatar123",
+            },
+            text: "Had food delivered had burger and peri wings, food was lovely",
+            rating: { value: 4, max: 5 },
+            publishedAt: "2026-12-03T20:20:36.000Z",
+          },
+        ],
+      },
+    });
+    expect(data).not.toBeNull();
+    expect(data!.averageRating).toBe(4.6);
+    expect(data!.totalReviewCount).toBe(16);
+    expect(data!.profileUrl).toBe("https://www.google.com/maps/place/Food+Haus");
+    expect(data!.reviews).toHaveLength(1);
+    expect(data!.reviews[0]).toMatchObject({
+      authorName: "John Richardson",
+      authorPhotoUrl: "https://lh3.googleusercontent.com/a/avatar123",
+      rating: 4,
+    });
+  });
+
   it("returns null for empty or malformed payloads", () => {
     expect(parseFeaturablePayload(null)).toBeNull();
     expect(parseFeaturablePayload({})).toBeNull();

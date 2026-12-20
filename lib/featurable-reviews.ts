@@ -35,6 +35,9 @@ const STAR_ENUM: Record<string, number> = {
 };
 
 function parseRating(v: unknown): number | null {
+  if (typeof v === "object" && v !== null && "value" in v) {
+    return parseRating((v as { value?: unknown }).value);
+  }
   if (typeof v === "number" && Number.isFinite(v)) {
     return Math.min(5, Math.max(1, Math.round(v)));
   }
@@ -122,7 +125,7 @@ export function parseFeaturablePayload(raw: unknown): FeaturableReviewsData | nu
       str(r.authorName) ??
       "Google customer";
     const authorPhotoUrl = safeHttpsUrl(
-      author?.profile_photo_url ?? author?.profilePhotoUrl ?? r.profilePhotoUrl,
+      author?.avatarUrl ?? author?.profile_photo_url ?? author?.profilePhotoUrl ?? r.profilePhotoUrl,
     );
     const text = str(r.text) ?? str(r.comment) ?? "";
     const relativeDate = str(r.relative_date) ?? str(r.relativeDate) ?? null;
@@ -144,8 +147,12 @@ export function parseFeaturablePayload(raw: unknown): FeaturableReviewsData | nu
     typeof widget.rating === "object" && widget.rating !== null
       ? (widget.rating as Record<string, unknown>)
       : null;
+  const gbpSummary =
+    typeof widget.gbpLocationSummary === "object" && widget.gbpLocationSummary !== null
+      ? (widget.gbpLocationSummary as Record<string, unknown>)
+      : null;
 
-  const rawAvg = ratingObj?.average ?? widget.averageRating ?? root.averageRating;
+  const rawAvg = gbpSummary?.rating ?? ratingObj?.average ?? widget.averageRating ?? root.averageRating;
   const computedAvg =
     reviews.length > 0
       ? Math.round((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length) * 10) / 10
@@ -155,7 +162,7 @@ export function parseFeaturablePayload(raw: unknown): FeaturableReviewsData | nu
       ? Math.min(5, Math.max(1, Math.round(rawAvg * 10) / 10))
       : computedAvg;
 
-  const rawTotal = ratingObj?.total ?? widget.totalReviewCount ?? root.totalReviewCount;
+  const rawTotal = gbpSummary?.reviewsCount ?? ratingObj?.total ?? widget.totalReviewCount ?? root.totalReviewCount;
   const totalReviewCount =
     typeof rawTotal === "number" && Number.isFinite(rawTotal) && rawTotal >= 0
       ? Math.round(rawTotal)
@@ -164,7 +171,7 @@ export function parseFeaturablePayload(raw: unknown): FeaturableReviewsData | nu
   if (reviews.length === 0 && totalReviewCount === 0) return null;
 
   const profileUrl =
-    safeGoogleUrl(widget.profileUrl ?? root.profileUrl) ?? GOOGLE_MAPS_PROFILE_URL;
+    safeGoogleUrl(gbpSummary?.writeAReviewUri ?? widget.profileUrl ?? root.profileUrl) ?? GOOGLE_MAPS_PROFILE_URL;
 
   return {
     averageRating,
@@ -187,6 +194,7 @@ export async function getFeaturableReviews(
         const res = await fetch(
           `https://featurable.com/api/v2/widgets/${encodeURIComponent(id)}`,
           {
+            redirect: "follow",
             next: { revalidate: 86400 },
             signal: AbortSignal.timeout(4000),
           },
