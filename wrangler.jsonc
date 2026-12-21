@@ -7,6 +7,8 @@
   // Keep *.workers.dev and preview URLs disabled so all traffic goes through the custom domain WAF.
   "workers_dev": false,
   "preview_urls": false,
+  // Never wipe or overwrite environment variables configured in the Cloudflare dashboard on deploy.
+  "keep_vars": true,
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -37,6 +39,7 @@
       // the custom domain zone (where Cloudflare WAF & rate-limiting rules apply).
       "workers_dev": false,
       "preview_urls": false,
+      "keep_vars": true,
       "vars": {
         "APP_ENV": "production",
         "ADMIN_TWO_STEP": "on"
