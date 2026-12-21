@@ -2,6 +2,7 @@ import { z } from "zod";
 import { adminStore, guard, jsonResponse } from "@/lib/admin/guard";
 import { clientIp, MESSAGES, readJson, SERVER_ERROR, twoStepOffResponse } from "@/lib/admin/twofa-http";
 import { reauthenticate, regenerateRecoveryCodes } from "@/lib/auth/enrolment";
+import { runtimePasswordHasher } from "@/lib/auth/password";
 import { requiresTwoStep } from "@/lib/auth/rbac";
 
 // POST /api/admin/2fa/recovery-codes: password + a current code, then ten NEW codes
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
     const store = adminStore();
     const user = await store.findUserById(g.user.id);
     if (!user) return jsonResponse(401, { ok: false, code: "UNAUTHENTICATED" });
-    const re = await reauthenticate(store, user, r.data, clientIp(request), new Date());
+    const re = await reauthenticate(store, user, r.data, clientIp(request), new Date(), runtimePasswordHasher());
     if (!re.ok) return jsonResponse(re.reason === "locked" ? 429 : 403, { ok: false, code: re.reason.toUpperCase(), message: MESSAGES[re.reason] });
     return jsonResponse(200, { ok: true, recoveryCodes: await regenerateRecoveryCodes(store, user.id) });
   } catch (e) {

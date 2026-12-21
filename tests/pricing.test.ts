@@ -206,8 +206,17 @@ describe("offers", () => {
 
   it("fixed discounts can never exceed the subtotal", () => {
     const big: OfferRule = { id: 2, name: "£50 off", type: "fixed", value: 5000, channel: "any", code: "BIG", minSpend: 0, usedCount: 0 };
-    const r = priceOrder(base({ offers: [big], promoCode: "BIG", items: [{ itemId: CHEESE, quantity: 1 }] }));
+    const r = priceOrder(base({ paymentMethod: "cash", offers: [big], promoCode: "BIG", items: [{ itemId: CHEESE, quantity: 1 }] }));
     expect(r).toMatchObject({ ok: true, discount: 599, total: 0 });
+  });
+
+  it("online card payments enforce Stripe's 30p GBP minimum total", () => {
+    const fullOff: OfferRule = { id: 20, name: "100% off", type: "percentage", value: 100, channel: "any", code: "FREE", minSpend: 0, usedCount: 0 };
+    const nearFull: OfferRule = { id: 21, name: "£5.70 off", type: "fixed", value: 570, channel: "any", code: "NEAR", minSpend: 0, usedCount: 0 };
+    const exactMin: OfferRule = { id: 22, name: "£5.69 off", type: "fixed", value: 569, channel: "any", code: "MIN30", minSpend: 0, usedCount: 0 };
+    expect(codes(priceOrder(base({ paymentMethod: "card", offers: [fullOff], promoCode: "FREE", items: [{ itemId: CHEESE, quantity: 1 }] })))).toEqual(["CARD_BELOW_MIN"]);
+    expect(codes(priceOrder(base({ paymentMethod: "card", offers: [nearFull], promoCode: "NEAR", items: [{ itemId: CHEESE, quantity: 1 }] })))).toEqual(["CARD_BELOW_MIN"]); // 29p
+    expect(priceOrder(base({ paymentMethod: "card", offers: [exactMin], promoCode: "MIN30", items: [{ itemId: CHEESE, quantity: 1 }] }))).toMatchObject({ ok: true, total: 30 });
   });
 
   it("free delivery removes the fee on delivery and is not applicable to collection", () => {

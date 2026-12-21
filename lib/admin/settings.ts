@@ -32,7 +32,7 @@ const DEFAULTS: General = {
   paused: false,
   pausedMessage: null,
   defaultPrepMinutes: 20,
-  cashMaxPence: null,
+  cashMaxPence: 5000,
   cashDailyCapPerPhone: 3,
   cashDailyCapPerIp: 5,
   noticeBar: null,

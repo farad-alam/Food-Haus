@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ResetForm } from "@/components/admin/reset-forms";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = { title: "Set a new password" };
 
 export default function ResetPage({ params }: { params: Promise<{ token: string }> }) {

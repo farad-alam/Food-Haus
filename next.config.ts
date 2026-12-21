@@ -16,17 +16,17 @@ function isIndexableBuild(): boolean {
 const isProduction = isIndexableBuild();
 
 // R13.5: allow only our own files and the exact third-party hosts in use.
-// NOTE: Next.js injects inline bootstrap scripts, so script-src still needs
-// 'unsafe-inline' until nonce/hash-based CSP is wired up (tracked in
-// docs/security-checklist.md). Everything else is locked down.
+// NOTE: Security-sensitive dynamic routes (/checkout, /order/*, /admin/*) receive
+// a stricter per-request nonce-based CSP (no 'unsafe-inline' in script-src) from proxy.ts.
+// Public cacheable pages keep this policy without unused Stripe.js hosts.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://js.stripe.com https://www.googletagmanager.com https://challenges.cloudflare.com https://maps.googleapis.com",
+  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com https://maps.googleapis.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https://res.cloudinary.com https://cdn.sanity.io https://www.google-analytics.com https://*.googleusercontent.com https://*.ggpht.com https://maps.gstatic.com https://maps.googleapis.com https://places.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://maps.googleapis.com https://places.googleapis.com",
-  "frame-src https://www.google.com https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://challenges.cloudflare.com",
+  "frame-src https://www.google.com https://checkout.stripe.com https://challenges.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self' https://checkout.stripe.com",
@@ -86,6 +86,7 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
           { key: "Cache-Control", value: "private, no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
       // Customer order pages and checkout are never indexed (R11.4, R13.15).
@@ -94,6 +95,7 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
           { key: "Cache-Control", value: "private, no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
     ];

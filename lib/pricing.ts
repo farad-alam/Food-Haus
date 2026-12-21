@@ -10,6 +10,8 @@ import type { Menu, MenuItem, MenuOption } from "./menu-model";
 
 export const MAX_LINES = 30;
 export const MAX_QUANTITY = 20;
+/** Stripe GBP minimum charge for online card payments (30 pence). */
+export const STRIPE_MIN_PENCE = 30;
 
 export type OrderType = "delivery" | "collection";
 export type PaymentMethod = "card" | "cash";
@@ -70,7 +72,8 @@ export type PricingErrorCode =
   | "PROMO_MIN_SPEND"
   | "PROMO_USED_UP"
   | "PROMO_NOT_APPLICABLE"
-  | "CASH_OVER_CAP";
+  | "CASH_OVER_CAP"
+  | "CARD_BELOW_MIN";
 
 export type PricingError = { code: PricingErrorCode; message: string; itemId?: string };
 
@@ -253,9 +256,12 @@ export function priceOrder(input: PricingInput): PricingResult {
 
   const total = subtotal + deliveryFee - discount;
 
-  // ---- 4. Cash cap (R6.10) ----------------------------------------------
+  // ---- 4. Payment method bounds (R6.10 + Stripe GBP 30p minimum) ---------
   if (input.paymentMethod === "cash" && input.cashMaxPence != null && total > input.cashMaxPence) {
     errors.push(err("CASH_OVER_CAP", `Cash orders are limited to ${(input.cashMaxPence / 100).toFixed(2)} pounds. Please pay by card.`));
+  }
+  if (input.paymentMethod === "card" && total < STRIPE_MIN_PENCE) {
+    errors.push(err("CARD_BELOW_MIN", `Online card payments require a minimum total of £${(STRIPE_MIN_PENCE / 100).toFixed(2)}. Add an item or choose cash.`));
   }
 
   if (errors.length > 0) return { ok: false, errors };

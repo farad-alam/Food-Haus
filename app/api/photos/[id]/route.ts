@@ -26,6 +26,7 @@ export async function GET(_request: Request, ctx: Ctx) {
     status: 200,
     headers: {
       "content-type": row.mime,
+      "content-security-policy": "default-src 'none'; sandbox",
       "x-content-type-options": "nosniff",
       "cache-control": "public, max-age=31536000, immutable",
     },

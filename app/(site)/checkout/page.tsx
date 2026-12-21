@@ -9,6 +9,8 @@ import { resolveMenuItemImage } from "@/lib/menu-photos";
 import { getPhotoCloudName } from "@/lib/photos";
 import { getLiveZones } from "@/lib/zones-public";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Checkout",
   robots: { index: false, follow: false },

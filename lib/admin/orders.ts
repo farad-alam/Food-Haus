@@ -1,5 +1,5 @@
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
-import { auditLog, offer, order, orderItem, settings } from "@/db/schema";
+import { asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { order, orderItem, settings } from "@/db/schema";
 import type { Db } from "@/lib/db/client";
 
 // Kitchen order board data and status changes (R9.3-R9.5, R8.7, R9.13).
@@ -123,44 +123,62 @@ export async function applyOrderAction(db: Db, a: ActionInput): Promise<ActionRe
     };
   }
 
-  const guardStatus = and(eq(order.id, o.id), inArray(order.status, t.from));
-  const set = {
+  const beforeJson = JSON.stringify({ status: o.status });
+  const afterJson = JSON.stringify({
     status: t.to,
-    updatedAt: a.now,
-    ...(a.action === "accept" ? { prepMinutes: a.prepMinutes } : {}),
-    ...(a.action === "reject" ? { rejectionReason: reason } : {}),
-  };
-
-  let changed: { id: number }[];
-  if (a.action === "reject") {
-    // Give a used promo back in the SAME transaction as the status change (the
-    // release runs first so its subquery still sees the old status).
-    const [, upd] = await db.batch([
-      db
-        .update(offer)
-        .set({ usedCount: sql`greatest(${offer.usedCount} - 1, 0)` })
-        .where(eq(offer.id, sql`(select ${order.offerId} from ${order} where ${guardStatus})`)),
-      db.update(order).set(set).where(guardStatus).returning({ id: order.id }),
-    ]);
-    changed = upd;
-  } else {
-    changed = await db.update(order).set(set).where(guardStatus).returning({ id: order.id });
-  }
-  // Lost a race with another tablet: the conditional update matched nothing.
-  if (changed.length === 0) {
-    const [now] = await db.select({ s: order.status }).from(order).where(eq(order.id, o.id));
-    return { ok: false, code: "BAD_TRANSITION", currentStatus: now?.s, message: "This order has already moved on. The board will refresh." };
-  }
-
-  // R9.13: with a shared kitchen login this is the only record of who did what.
-  await db.insert(auditLog).values({
-    userId: a.userId,
-    action: `order.${a.action}`,
-    entity: `order:${o.id}`,
-    before: { status: o.status },
-    after: { status: t.to, ...(a.prepMinutes ? { prepMinutes: a.prepMinutes } : {}), ...(reason ? { reason } : {}) },
-    at: a.now,
+    ...(a.prepMinutes ? { prepMinutes: a.prepMinutes } : {}),
+    ...(reason ? { reason } : {}),
   });
+  const fromList = sql.join(t.from.map((s) => sql`${s}::order_status`), sql`, `);
+
+  // ONE atomic statement performs the conditional status update, promo release (on reject),
+  // and audit_log insert together — saving a DB round-trip and preventing unaudited mutations
+  // or spurious audit entries if another tablet won the race.
+  const res =
+    a.action === "reject"
+      ? await db.execute<{ id: number }>(sql`
+          with updated as (
+            update "order"
+            set status = ${t.to}::order_status,
+                rejection_reason = ${reason!},
+                updated_at = ${a.now}
+            where id = ${o.id} and status in (${fromList})
+            returning id, offer_id
+          ),
+          released as (
+            update offer
+            set used_count = greatest(used_count - 1, 0)
+            where id in (select offer_id from updated where offer_id is not null)
+          ),
+          audited as (
+            insert into audit_log (user_id, action, entity, before, after, at)
+            select ${a.userId}, ${`order.${a.action}`}, ${`order:${o.id}`}, ${beforeJson}::jsonb, ${afterJson}::jsonb, ${a.now}
+            from updated
+          )
+          select id from updated
+        `)
+      : await db.execute<{ id: number }>(sql`
+          with updated as (
+            update "order"
+            set status = ${t.to}::order_status,
+                prep_minutes = coalesce(${a.action === "accept" ? a.prepMinutes! : null}::integer, prep_minutes),
+                updated_at = ${a.now}
+            where id = ${o.id} and status in (${fromList})
+            returning id
+          ),
+          audited as (
+            insert into audit_log (user_id, action, entity, before, after, at)
+            select ${a.userId}, ${`order.${a.action}`}, ${`order:${o.id}`}, ${beforeJson}::jsonb, ${afterJson}::jsonb, ${a.now}
+            from updated
+          )
+          select id from updated
+        `);
+
+  // Lost a race with another tablet: the conditional update matched nothing.
+  if (res.rows.length === 0) {
+    const [cur] = await db.select({ s: order.status }).from(order).where(eq(order.id, o.id));
+    return { ok: false, code: "BAD_TRANSITION", currentStatus: cur?.s, message: "This order has already moved on. The board will refresh." };
+  }
 
   return { ok: true, status: t.to, refundNeeded: a.action === "reject" && o.paymentMethod === "card" && o.paymentStatus === "paid" };
 }

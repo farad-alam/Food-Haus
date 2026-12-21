@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { CLICK_EVENTS, clickEvent, track } from "@/lib/analytics-events";
 import { gaScriptSrc } from "@/lib/consent";
@@ -46,7 +47,7 @@ export function CookieBanner({ analyticsId }: { analyticsId: string | null }) {
 }
 
 /** Sets up the gtag queue. Called only once the visitor has accepted, so events that happen before Google's script arrives are not lost. */
-function ensureGtag(id: string) {
+function ensureGtag(id: string, pathname: string) {
   if (typeof window.gtag === "function") return;
   window[`ga-disable-${id}`] = false;
   window.dataLayer = window.dataLayer || [];
@@ -56,12 +57,20 @@ function ensureGtag(id: string) {
     window.dataLayer!.push(arguments);
   };
   window.gtag("js", new Date());
-  window.gtag("config", id);
+  // Never transmit secret 128-bit order tracking tokens (/order/<token>) to Google Analytics.
+  if (pathname.startsWith("/order/")) {
+    window.gtag("config", id, {
+      page_path: "/order/redacted",
+      page_location: `${window.location.origin}/order/redacted`,
+    });
+  } else {
+    window.gtag("config", id);
+  }
 }
 
-function loadGa(id: string) {
+function loadGa(id: string, pathname: string) {
   if (document.querySelector("script[data-fh-ga]")) return;
-  ensureGtag(id);
+  ensureGtag(id, pathname);
   const s = document.createElement("script");
   s.async = true;
   s.src = gaScriptSrc(id);
@@ -69,21 +78,24 @@ function loadGa(id: string) {
   document.head.appendChild(s);
 }
 
-/** Loads GA4 only while consent is granted, and only once the page has loaded and the browser is idle (R10.7). */
+/** Loads GA4 only while consent is granted, never on /checkout (PCI SAQ A hygiene), and only once idle (R10.7). */
 export function Analytics({ id }: { id: string | null }) {
   const consent = useConsent();
+  const pathname = usePathname() ?? "/";
+  const isCheckout = pathname === "/checkout" || pathname.startsWith("/checkout/");
+
   useEffect(() => {
-    if (!id) return;
+    if (!id || isCheckout) return;
     if (consent === "denied" || consent === "unset") {
       window[`ga-disable-${id}`] = true; // if it was already loaded this session, stop it sending
       if (consent === "denied") removeAnalyticsCookies();
       return;
     }
     if (consent !== "granted") return;
-    ensureGtag(id); // from this moment events can be queued; the script itself loads when the page is idle
+    ensureGtag(id, pathname); // from this moment events can be queued; the script itself loads when the page is idle
     let cancelled = false;
     const start = () => {
-      const run = () => !cancelled && loadGa(id);
+      const run = () => !cancelled && loadGa(id, pathname);
       if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 4000 });
       else setTimeout(run, 1500);
     };
@@ -93,7 +105,7 @@ export function Analytics({ id }: { id: string | null }) {
       cancelled = true;
       window.removeEventListener("load", start);
     };
-  }, [consent, id]);
+  }, [consent, id, isCheckout, pathname]);
   // click_call / click_directions: any link marked data-event="click_call" | "click_directions" (R11.8).
   useEffect(() => {
     const onClick = (e: MouseEvent) => {

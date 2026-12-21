@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { Turnstile } from "@/components/turnstile";
 import { api, failMessage, field, Msg } from "./ui";
+
+const turnstileKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 // Shared by the first-time setup page and the signed-in account page.
 
@@ -38,7 +41,23 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   );
 }
 
-function QrStep({ qr, secret, onCode, busy, error }: { qr: string; secret: string; onCode: (code: string) => void; busy: boolean; error: string }) {
+function QrStep({
+  qr,
+  secret,
+  onCode,
+  busy,
+  error,
+  turnstile,
+  disabled,
+}: {
+  qr: string;
+  secret: string;
+  onCode: (code: string) => void;
+  busy: boolean;
+  error: string;
+  turnstile?: React.ReactNode;
+  disabled?: boolean;
+}) {
   const [code, setCode] = useState("");
   return (
     <form onSubmit={(e) => { e.preventDefault(); onCode(code); }} className="space-y-4">
@@ -54,8 +73,9 @@ function QrStep({ qr, secret, onCode, busy, error }: { qr: string; secret: strin
         <label htmlFor="code" className="font-bold">6-digit code</label>
         <input id="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" className={`${field} w-full tracking-widest`} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required />
       </div>
+      {turnstile}
       {error && <p role="alert" className="rounded-lg border border-red-400 p-3 text-red-400">{error}</p>}
-      <button type="submit" className="btn btn-primary w-full" disabled={busy || code.length !== 6}>Turn on two-step login</button>
+      <button type="submit" className="btn btn-primary w-full" disabled={busy || disabled || code.length !== 6}>Turn on two-step login</button>
     </form>
   );
 }
@@ -68,25 +88,35 @@ export function SetupFlow({ token }: { token: string }) {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tsToken, setTsToken] = useState<string | null>(null);
+  const [tsReset, setTsReset] = useState(0);
+  const onTsToken = useCallback((t: string | null) => setTsToken(t), []);
+  const needsTs = Boolean(turnstileKey) && !tsToken;
 
   async function begin(e: React.FormEvent) {
     e.preventDefault();
+    if (needsTs) return;
     setBusy(true);
     setError("");
-    const o = await api("POST", "/api/admin/2fa/setup/begin", { token, email, password });
+    const o = await api("POST", "/api/admin/2fa/setup/begin", { token, email, password, ...(tsToken ? { turnstileToken: tsToken } : {}) });
     if (o.ok) setQr({ qr: o.data.qr as string, secret: o.data.secret as string });
     else setError(failMessage(o));
+    setTsToken(null);
+    setTsReset((n) => n + 1);
     setBusy(false);
   }
   async function confirm(code: string) {
+    if (needsTs) return;
     setBusy(true);
     setError("");
-    const o = await api("POST", "/api/admin/2fa/setup/confirm", { token, email, password, code });
+    const o = await api("POST", "/api/admin/2fa/setup/confirm", { token, email, password, code, ...(tsToken ? { turnstileToken: tsToken } : {}) });
     if (o.ok) setCodes(o.data.recoveryCodes as string[]);
     else {
       setError(failMessage(o));
       if (o.data.code === "NO_PENDING" || o.data.code === "LINK_USED" || o.data.code === "INVALID" || o.data.code === "LOCKED") setQr(null);
     }
+    setTsToken(null);
+    setTsReset((n) => n + 1);
     setBusy(false);
   }
 
@@ -99,7 +129,19 @@ export function SetupFlow({ token }: { token: string }) {
       </div>
     );
   }
-  if (qr) return <QrStep qr={qr.qr} secret={qr.secret} onCode={confirm} busy={busy} error={error} />;
+  if (qr) {
+    return (
+      <QrStep
+        qr={qr.qr}
+        secret={qr.secret}
+        onCode={confirm}
+        busy={busy}
+        disabled={needsTs}
+        error={error}
+        turnstile={turnstileKey ? <Turnstile siteKey={turnstileKey} onToken={onTsToken} resetKey={tsReset} /> : undefined}
+      />
+    );
+  }
   return (
     <form onSubmit={begin} className="space-y-4">
       <p>To keep the shop safe, owners and managers sign in with a code from a phone app as well as a password. Confirm who you are to set it up.</p>
@@ -111,8 +153,9 @@ export function SetupFlow({ token }: { token: string }) {
         <label htmlFor="password" className="font-bold">Password</label>
         <input id="password" type="password" autoComplete="current-password" className={`${field} w-full`} value={password} onChange={(e) => setPassword(e.target.value)} required />
       </div>
+      {turnstileKey && <Turnstile siteKey={turnstileKey} onToken={onTsToken} resetKey={tsReset} />}
       {error && <p role="alert" className="rounded-lg border border-red-400 p-3 text-red-400">{error}</p>}
-      <button type="submit" className="btn btn-primary w-full" disabled={busy}>Continue</button>
+      <button type="submit" className="btn btn-primary w-full" disabled={busy || needsTs}>Continue</button>
     </form>
   );
 }

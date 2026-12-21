@@ -14,8 +14,9 @@ const HEADER = ["Order number", "Date", "Time", "Type", "Status", "Payment metho
 const pounds = (p: number) => (p / 100).toFixed(2);
 
 export async function GET(request: Request) {
-  // A download must be started from our own pages, not from another site's link or image.
-  if (request.headers.get("sec-fetch-site") === "cross-site") return jsonResponse(403, { ok: false, code: "CROSS_SITE" });
+  // A download must be started from our own origin, not from another site or sibling subdomain.
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") return jsonResponse(403, { ok: false, code: "CROSS_SITE" });
   const g = await guard(request, "orders.export");
   if ("response" in g) return g.response;
   const parsed = parseHistoryQuery(new URL(request.url).searchParams);

@@ -35,7 +35,10 @@ export interface AdminStore {
   findUserByEmail(email: string): Promise<AdminUserRecord | null>;
   findUserById(id: number): Promise<AdminUserRecord | null>;
   setPasswordHash(userId: number, hash: string): Promise<void>;
-  setTotpLastStep(userId: number, step: number): Promise<void>;
+  /** Atomic monotonic update: returns true only if `step` is strictly newer than the stored step. */
+  setTotpLastStep(userId: number, step: number): Promise<boolean>;
+  /** Optional auth audit trail writer (implemented by Postgres store). */
+  recordAudit?(a: { userId: number | null; action: string; entity: string; after?: unknown; at: Date }): Promise<void>;
 
   createSession(s: SessionRecord): Promise<void>;
   getSession(tokenHash: string): Promise<SessionRecord | null>;
@@ -120,6 +123,7 @@ export type LoginResult =
 
 const dummyHashes = new WeakMap<PasswordHasher, Promise<string>>();
 function dummyHash(hasher: PasswordHasher): Promise<string> {
+  if (hasher.dummyHash) return Promise.resolve(hasher.dummyHash);
   let p = dummyHashes.get(hasher);
   if (!p) {
     p = hasher.hash(generateToken());
@@ -190,7 +194,8 @@ export async function login(
     } else {
       const t = await verifyTotp(user.totpSecret, input.totp, now.getTime(), user.totpLastStep);
       if (!t.ok) return fail("invalid_totp");
-      await store.setTotpLastStep(user.id, t.step); // replay protection
+      // Atomic replay guard: if a concurrent login already claimed this TOTP step, refuse.
+      if (!(await store.setTotpLastStep(user.id, t.step))) return fail("invalid_totp");
     }
   }
 
@@ -201,6 +206,7 @@ export async function login(
   const lifetime = hasIdleTimeout(user.role) ? OWNER_MANAGER_ABSOLUTE_MS : KITCHEN_ABSOLUTE_MS;
   const expiresAt = new Date(now.getTime() + lifetime);
   await store.createSession({ tokenHash: await hashToken(token), userId: user.id, createdAt: now, lastSeenAt: now, expiresAt });
+  await store.recordAudit?.({ userId: user.id, action: "admin.login", entity: `admin_user:${user.id}`, after: { role: user.role, usedRecovery }, at: now }).catch(() => undefined);
   return {
     ok: true,
     token,
@@ -307,5 +313,6 @@ export async function completePasswordReset(
   await store.setPasswordHash(user.id, await hasher.hash(input.newPassword));
   await store.deleteUserSessions(user.id); // sign out everywhere
   await store.clearEvents(`login:acct:${user.email}`);
+  await store.recordAudit?.({ userId: user.id, action: "admin.password_reset", entity: `admin_user:${user.id}`, at: now }).catch(() => undefined);
   return { ok: true };
 }

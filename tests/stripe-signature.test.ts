@@ -59,12 +59,16 @@ describe("verifyStripeSignature", () => {
     expect((await verify(BODY, header)).ok).toBe(true);
   });
 
-  it("rejects missing, malformed and empty inputs", async () => {
+  it("rejects missing, malformed, duplicate timestamp, oversized and flooded signature headers", async () => {
     expect(await verify(BODY, null)).toEqual({ ok: false, reason: "missing_header" });
     expect(await verify(BODY, "garbage")).toEqual({ ok: false, reason: "bad_timestamp" });
     expect(await verify(BODY, `t=${T}`)).toEqual({ ok: false, reason: "no_v1_signature" });
     expect(await verify(BODY, `t=${T},v1=nothex`)).toEqual({ ok: false, reason: "signature_mismatch" });
     expect(await verify(BODY, `t=abc,v1=${"0".repeat(64)}`)).toEqual({ ok: false, reason: "bad_timestamp" });
+    expect(await verify(BODY, `t=${T},t=${T},v1=${await sign(BODY, T)}`)).toEqual({ ok: false, reason: "duplicate_timestamp" });
+    const tooMany = `t=${T},${Array.from({ length: 6 }, () => `v1=${"0".repeat(64)}`).join(",")}`;
+    expect(await verify(BODY, tooMany)).toEqual({ ok: false, reason: "too_many_signatures" });
+    expect(await verify(BODY, `t=${T},v1=${"a".repeat(2100)}`)).toEqual({ ok: false, reason: "header_too_large" });
     expect(await verifyStripeSignature(BODY, `t=${T},v1=${"0".repeat(64)}`, "", { nowMs: NOW_MS })).toEqual({
       ok: false,
       reason: "no_secret_configured",

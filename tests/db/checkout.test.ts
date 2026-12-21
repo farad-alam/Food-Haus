@@ -218,7 +218,7 @@ describe.skipIf(!enabled)("createOrder (real database)", () => {
       ...ctx,
       offers: [{ id: o.id, name: "test", type: "percentage" as const, value: 10, channel: "any" as const, code, minSpend: 0, usedCount: 0, usageLimit: 1 }],
     });
-    const fetchImpl = (async () => Response.json({ id: `cs_${crypto.randomUUID()}`, url: "https://u" })) as unknown as typeof fetch;
+    const fetchImpl = (async () => Response.json({ id: `cs_${crypto.randomUUID()}`, url: "https://checkout.stripe.com/c/test" })) as unknown as typeof fetch;
     const mk = () => input({ paymentMethod: "card", promoCode: code });
     const [a, b] = [mk(), mk()];
     const d = deps({ loadContext: withOffer, stripeSecretKey: "sk", fetchImpl });

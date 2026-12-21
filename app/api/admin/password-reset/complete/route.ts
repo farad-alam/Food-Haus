@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { adminStore, jsonResponse, trustedOrigin } from "@/lib/admin/guard";
 import { completePasswordReset } from "@/lib/auth/service";
+import { runtimePasswordHasher } from "@/lib/auth/password";
 
 // POST /api/admin/password-reset/complete: single-use, time-limited token;
 // signs the user out of every session on success (R9.1).
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
     return jsonResponse(400, { ok: false, code: "VALIDATION", message: "Enter a new password." });
   }
   try {
-    const r = await completePasswordReset(adminStore(), { token: parsed.token, newPassword: parsed.password }, new Date());
+    const r = await completePasswordReset(adminStore(), { token: parsed.token, newPassword: parsed.password }, new Date(), runtimePasswordHasher());
     if (r.ok) return jsonResponse(200, { ok: true });
     if (r.reason === "weak_password") return jsonResponse(400, { ok: false, code: "WEAK_PASSWORD", message: r.message });
     return jsonResponse(400, { ok: false, code: "INVALID_TOKEN", message: "This link has expired or was already used. Request a new one." });

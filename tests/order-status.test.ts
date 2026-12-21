@@ -14,10 +14,13 @@ describe("order status wording", () => {
     expect(statusLine({ ...base, type: "delivery", status: "ready" }).headline).toMatch(/rider/);
     expect(statusLine({ ...base, status: "preparing", prepMinutes: 25 }).detail).toBe("About 25 minutes.");
   });
-  it("shows the rejection reason and flags unpaid card cancellation", () => {
+  it("shows the rejection reason, unpaid card cancellation, and late-paid refund-needed wording", () => {
     expect(statusLine({ ...base, status: "rejected", rejectionReason: "Out of chicken" })).toMatchObject({ tone: "bad", detail: "Out of chicken" });
     expect(statusLine({ ...base, status: "cancelled" }).headline).toMatch(/wasn’t paid/);
     expect(statusLine({ ...base, paymentMethod: "cash", status: "cancelled" }).headline).toBe("This order was cancelled");
+    const latePaid = statusLine({ ...base, status: "cancelled", paymentStatus: "paid" });
+    expect(latePaid.headline).toMatch(/refund/i);
+    expect(latePaid.detail).not.toMatch(/haven’t been charged/i);
   });
   it("payment wording", () => {
     expect(paymentLine({ paymentMethod: "cash", paymentStatus: "unpaid", type: "delivery", total: 1598 })).toBe("Pay £15.98 in cash on delivery");

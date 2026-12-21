@@ -1,5 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { order, orderItem } from "@/db/schema";
+import { adminUser, order, orderItem } from "@/db/schema";
 import type { Db } from "@/lib/db/client";
 import type { EmailMessage, EmailSender } from "./email";
 import { formatPenceExact } from "./money";
@@ -234,5 +234,68 @@ export async function sendOrderEmails(deps: OrderEmailDeps, orderId: number): Pr
     }
   } catch (e) {
     console.error("order emails aborted", orderId, e instanceof Error ? e.message : e);
+  }
+}
+
+export type OwnerPaymentAlertDeps = {
+  db: Db;
+  sender: EmailSender | null;
+  fallbackTo?: string;
+};
+
+/**
+ * Emails active owner accounts (and optional fallback inbox) when Stripe sends a
+ * payment anomaly such as a chargeback dispute, amount mismatch, or late payment
+ * on an already-cancelled order. Never contains customer PII and never throws.
+ */
+export async function sendOwnerPaymentAlert(
+  deps: OwnerPaymentAlertDeps,
+  alert: { kind: string; eventId: string; orderNumber?: number | null; detail: string },
+): Promise<void> {
+  if (!deps.sender) {
+    console.warn("email not configured; skipping owner payment alert", alert.kind, alert.eventId);
+    return;
+  }
+  try {
+    const owners = await deps.db
+      .select({ email: adminUser.email })
+      .from(adminUser)
+      .where(and(eq(adminUser.role, "owner"), eq(adminUser.disabled, false)));
+    const recipients = [...new Set([...owners.map((o) => o.email), ...(deps.fallbackTo ? [deps.fallbackTo] : [])])];
+    if (recipients.length === 0) return;
+
+    const subject = alert.orderNumber
+      ? `URGENT Food Haus payment alert: ${alert.kind} (order #${alert.orderNumber})`
+      : `URGENT Food Haus payment alert: ${alert.kind}`;
+    const text = [
+      "Food Haus Stripe Payment Alert",
+      "",
+      `Type: ${alert.kind}`,
+      `Stripe event: ${alert.eventId}`,
+      ...(alert.orderNumber ? [`Order number: #${alert.orderNumber}`] : []),
+      "",
+      alert.detail,
+      "",
+      "Please review this immediately in the Stripe Dashboard and Food Haus Admin.",
+    ].join("\n");
+    const html = `<!doctype html><html lang="en"><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;color:#18181b;background:#fef2f2">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;border:2px solid #dc2626;border-radius:12px;padding:20px">
+  <h1 style="margin:0 0 12px;font-size:18px;color:#b91c1c">Food Haus Stripe Payment Alert</h1>
+  <p style="margin:0 0 8px;font-size:14px"><strong>Type:</strong> ${escapeHtml(alert.kind)}</p>
+  <p style="margin:0 0 8px;font-size:14px"><strong>Stripe event:</strong> <code>${escapeHtml(alert.eventId)}</code></p>
+  ${alert.orderNumber ? `<p style="margin:0 0 12px;font-size:14px"><strong>Order:</strong> #${alert.orderNumber}</p>` : ""}
+  <p style="margin:12px 0;padding:12px;background:#fef2f2;border-radius:8px;font-size:14px;line-height:1.5">${escapeHtml(alert.detail)}</p>
+  <p style="margin:12px 0 0;font-size:12px;color:#52525b">Review this immediately in the Stripe Dashboard and Food Haus Admin. No customer contact details are included in this alert.</p>
+</div></body></html>`;
+
+    for (const to of recipients) {
+      try {
+        await deps.sender.send({ to, subject, text, html });
+      } catch (e) {
+        console.error("owner payment alert failed", alert.eventId, e instanceof Error ? e.message : e);
+      }
+    }
+  } catch (e) {
+    console.error("owner payment alert aborted", alert.eventId, e instanceof Error ? e.message : e);
   }
 }

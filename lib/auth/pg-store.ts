@@ -1,5 +1,5 @@
 import { and, count, eq, gt, gte, isNull, lt, ne, or } from "drizzle-orm";
-import { adminSession, adminSetupToken, adminUser, authEvent, passwordResetToken, recoveryCode, totpEnrolment } from "@/db/schema";
+import { adminSession, adminSetupToken, adminUser, auditLog, authEvent, passwordResetToken, recoveryCode, totpEnrolment } from "@/db/schema";
 import type { Db } from "@/lib/db/client";
 import { openSecret, sealSecret } from "./secret-box";
 import type { AdminStore, AdminUserRecord, ResetTokenRecord, SessionRecord } from "./service";
@@ -45,16 +45,24 @@ export class PgAdminStore implements AdminStore {
   async setPasswordHash(userId: number, hash: string) {
     await this.db.update(adminUser).set({ passwordHash: hash }).where(eq(adminUser.id, userId));
   }
-  async setTotpLastStep(userId: number, step: number) {
-    // Monotonic: never move the replay marker backwards.
-    await this.db
+  async setTotpLastStep(userId: number, step: number): Promise<boolean> {
+    // Atomic monotonic check-and-set: two concurrent logins submitting the same TOTP step cannot both win.
+    const rows = await this.db
       .update(adminUser)
       .set({ totpLastStep: step })
-      .where(and(eq(adminUser.id, userId), or(isNull(adminUser.totpLastStep), lt(adminUser.totpLastStep, step))));
+      .where(and(eq(adminUser.id, userId), or(isNull(adminUser.totpLastStep), lt(adminUser.totpLastStep, step))))
+      .returning({ id: adminUser.id });
+    return rows.length === 1;
+  }
+  async recordAudit(a: { userId: number | null; action: string; entity: string; after?: unknown; at: Date }) {
+    await this.db.insert(auditLog).values({ userId: a.userId, action: a.action, entity: a.entity, before: null, after: a.after ?? null, at: a.at });
   }
 
   async createSession(s: SessionRecord) {
-    await this.db.insert(adminSession).values(s);
+    await this.db.batch([
+      this.db.insert(adminSession).values(s),
+      this.db.update(adminUser).set({ lastLogin: s.createdAt }).where(eq(adminUser.id, s.userId)),
+    ]);
   }
   async getSession(tokenHash: string) {
     const [r] = await this.db.select().from(adminSession).where(eq(adminSession.tokenHash, tokenHash)).limit(1);

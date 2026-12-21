@@ -4,6 +4,9 @@
   "main": "cloudflare/worker.ts", // wraps .open-next/worker.js and adds the cron handler
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Keep *.workers.dev and preview URLs disabled so all traffic goes through the custom domain WAF.
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -30,12 +33,20 @@
   "env": {
     "production": {
       "name": "food-haus-production",
-      "vars": { "APP_ENV": "production" }
+      // Disable *.workers.dev and preview URLs in production so all traffic must flow through
+      // the custom domain zone (where Cloudflare WAF & rate-limiting rules apply).
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "production",
+        "ADMIN_TWO_STEP": "on"
+      }
     }
   },
-  // Cron Triggers (UTC). Once daily at 04:00 UTC: cancel unpaid card orders older than 45 min and prune
-  // old counters, sessions and tokens (lib/maintenance.ts). Keeping this daily lets Neon auto-suspend
-  // when the site is idle instead of waking the database 24/7. Needs the CRON_SECRET secret:
+  // Cron Triggers (UTC). Once daily at 04:00 UTC: cancel leftover unpaid card orders and prune
+  // old counters, sessions and tokens (lib/maintenance.ts). Keeping this daily lets Neon free tier
+  // auto-suspend overnight; active unpaid card orders are also expired via Stripe webhooks and
+  // on-demand during checkout when Neon is already awake. Needs the CRON_SECRET secret:
   //   openssl rand -base64 32 | wrangler secret put CRON_SECRET
   "triggers": { "crons": ["0 4 * * *"] }
   // TODO: the daily sales report adds a second cron (requirements R9.12).

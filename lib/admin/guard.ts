@@ -24,9 +24,10 @@ const noStore = { "Cache-Control": "no-store" };
 export const jsonResponse = (status: number, body: unknown, headers: HeadersInit = {}) =>
   Response.json(body, { status, headers: { ...noStore, ...headers } });
 
-/** Same-origin check for state-changing requests: our configured site URL or the request's own origin. */
+/** Same-origin check for state-changing requests. Production accepts ONLY our configured SITE_URL. */
 export function trustedOrigin(request: Request): boolean {
   const req = { method: request.method, origin: request.headers.get("origin"), referer: request.headers.get("referer") };
+  if (process.env.APP_ENV === "production") return isTrustedRequest(req, SITE_URL);
   return isTrustedRequest(req, SITE_URL) || isTrustedRequest(req, new URL(request.url).origin);
 }
 

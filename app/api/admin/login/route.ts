@@ -2,6 +2,7 @@ import { z } from "zod";
 import { adminStore, jsonResponse, secureDeployment, trustedOrigin } from "@/lib/admin/guard";
 import { cookieName, sessionCookie } from "@/lib/admin/cookie";
 import { login } from "@/lib/auth/service";
+import { runtimePasswordHasher } from "@/lib/auth/password";
 import { verifyTurnstile } from "@/lib/turnstile";
 
 // POST /api/admin/login (R9.1, R9.2, R13.3). Email and password for every role, and the session starts at once.
@@ -37,12 +38,16 @@ export async function POST(request: Request) {
 
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown"; // only Cloudflare's header is trusted
   const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (process.env.APP_ENV === "production" && !secret) {
+    console.error("admin login refused: TURNSTILE_SECRET_KEY is not configured in production");
+    return jsonResponse(503, { ok: false, code: "SERVICE_UNAVAILABLE", message: "Sign-in is temporarily unavailable." });
+  }
   if (secret && !(await verifyTurnstile(parsed.turnstileToken, secret, ip === "unknown" ? null : ip))) {
     return jsonResponse(403, { ok: false, code: "BOT_CHECK_FAILED", message: "We could not verify you are human. Please try again." });
   }
 
   try {
-    const r = await login(adminStore(), { email: parsed.email, password: parsed.password, totp: parsed.totp, ip }, new Date());
+    const r = await login(adminStore(), { email: parsed.email, password: parsed.password, totp: parsed.totp, ip }, new Date(), runtimePasswordHasher());
     if (r.ok) {
       const secure = secureDeployment();
       return jsonResponse(200, { ok: true, role: r.user.role, ...(r.recoveryCodeUsed ? { recoveryCodeUsed: true, recoveryCodesLeft: r.recoveryCodesLeft } : {}) }, { "Set-Cookie": sessionCookie(cookieName(secure), r.token, r.expiresAt, secure) });

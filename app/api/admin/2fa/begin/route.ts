@@ -2,6 +2,7 @@ import { z } from "zod";
 import { adminStore, guard, jsonResponse } from "@/lib/admin/guard";
 import { clientIp, MESSAGES, readJson, SERVER_ERROR, twoStepOffResponse } from "@/lib/admin/twofa-http";
 import { beginEnrolment, reauthenticate } from "@/lib/auth/enrolment";
+import { runtimePasswordHasher } from "@/lib/auth/password";
 import { groupSecret, qrDataUri } from "@/lib/auth/qr";
 import { requiresTwoStep } from "@/lib/auth/rbac";
 
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
     const now = new Date();
     const user = await store.findUserById(g.user.id);
     if (!user) return jsonResponse(401, { ok: false, code: "UNAUTHENTICATED" });
-    const re = await reauthenticate(store, user, r.data, clientIp(request), now);
+    const re = await reauthenticate(store, user, r.data, clientIp(request), now, runtimePasswordHasher());
     if (!re.ok) return jsonResponse(re.reason === "locked" ? 429 : 403, { ok: false, code: re.reason.toUpperCase(), message: MESSAGES[re.reason] });
     const { secret, uri } = await beginEnrolment(store, user, now);
     return jsonResponse(200, { ok: true, qr: qrDataUri(uri), secret: groupSecret(secret) });

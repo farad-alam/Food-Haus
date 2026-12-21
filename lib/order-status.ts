@@ -21,7 +21,9 @@ export type StatusLine = { headline: string; detail?: string; tone: "progress" |
 /** Statuses where the page keeps refreshing (R6.12: every 15 seconds). */
 export const ACTIVE_STATUSES = ["pending_payment", "received", "preparing", "ready", "out_for_delivery"];
 
-export function statusLine(o: Pick<OrderView, "status" | "type" | "paymentMethod" | "prepMinutes" | "rejectionReason">): StatusLine {
+export function statusLine(
+  o: Pick<OrderView, "status" | "type" | "paymentMethod" | "prepMinutes" | "rejectionReason"> & { paymentStatus?: string },
+): StatusLine {
   const eta = o.prepMinutes ? `About ${o.prepMinutes} minutes.` : undefined;
   switch (o.status) {
     case "pending_payment":
@@ -45,6 +47,13 @@ export function statusLine(o: Pick<OrderView, "status" | "type" | "paymentMethod
         tone: "bad",
       };
     case "cancelled":
+      if (o.paymentMethod === "card" && o.paymentStatus === "paid") {
+        return {
+          headline: "Order cancelled — refund needed",
+          detail: "Your payment went through after this order expired. Please call us with your order number so we can refund you right away.",
+          tone: "bad",
+        };
+      }
       return {
         headline: o.paymentMethod === "card" ? "This order wasn’t paid, so it was cancelled" : "This order was cancelled",
         detail: "You haven’t been charged for anything that didn’t go through.",

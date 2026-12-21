@@ -153,7 +153,7 @@ export async function reauthenticate(
   }
   const t = await verifyTotp(user.totpSecret, input.code, now.getTime(), user.totpLastStep);
   if (!t.ok) return fail("invalid_code");
-  await store.setTotpLastStep(user.id, t.step);
+  if (!(await store.setTotpLastStep(user.id, t.step))) return fail("invalid_code");
   return { ok: true, usedRecoveryCode: false };
 }
 

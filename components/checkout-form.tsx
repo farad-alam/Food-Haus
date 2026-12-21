@@ -193,9 +193,27 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
       });
       const out = await res.json();
       if (out.ok) {
-        if (out.checkoutUrl) window.location.assign(out.checkoutUrl);
-        else router.push(`/order/${out.token}`);
+        if (out.checkoutUrl) {
+          let safeStripe = false;
+          try {
+            const u = new URL(out.checkoutUrl);
+            safeStripe = u.protocol === "https:" && u.origin === "https://checkout.stripe.com";
+          } catch {
+            safeStripe = false;
+          }
+          if (!safeStripe) {
+            setBanner("Unexpected payment redirect address. Please refresh and try again.");
+            setSubmitting(false);
+            return;
+          }
+          window.location.assign(out.checkoutUrl);
+        } else {
+          router.push(`/order/${out.token}`);
+        }
         return;
+      }
+      if (out.code === "SESSION_EXPIRED" || out.code === "ORDER_EXPIRED" || out.code === "IDEMPOTENCY_CONFLICT") {
+        attempt.current = null;
       }
       if (out.code === "VALIDATION") {
         setFieldErrors(out.fields ?? {});

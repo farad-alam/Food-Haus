@@ -104,10 +104,19 @@ describe("two-step login for owner and manager (R9.2)", () => {
     if (r.ok) expect(r.expiresAt.getTime() - T0.getTime()).toBe(OWNER_MANAGER_ABSOLUTE_MS);
   });
 
-  it("the same code cannot be used twice (replay)", async () => {
+  it("the same code cannot be used twice (sequential or concurrent replay)", async () => {
     const code = (await totpAt(SECRET, T0.getTime()))!;
     expect((await attempt("manager@foodhaus.test", PASSWORDS.manager, { totp: code })).ok).toBe(true);
     expect(await attempt("manager@foodhaus.test", PASSWORDS.manager, { totp: code, at: later(5_000) })).toEqual({ ok: false, reason: "invalid_totp" });
+
+    // Concurrent replay against owner: exactly one wins the atomic totpLastStep check-and-set.
+    const ownerCode = (await totpAt(SECRET, T0.getTime()))!;
+    const concurrent = await Promise.all([1, 2, 3].map(() => attempt("owner@foodhaus.test", PASSWORDS.owner, { totp: ownerCode })));
+    expect(concurrent.filter((r) => r.ok)).toHaveLength(1);
+    expect(concurrent.filter((r) => !r.ok)).toEqual([
+      { ok: false, reason: "invalid_totp" },
+      { ok: false, reason: "invalid_totp" },
+    ]);
   });
 
   it("an owner with no 2FA set up is refused rather than let in", async () => {

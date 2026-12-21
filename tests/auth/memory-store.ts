@@ -25,9 +25,12 @@ export class MemoryStore implements AdminStore {
     const u = this.users.get(userId);
     if (u) u.passwordHash = hash;
   }
-  async setTotpLastStep(userId: number, step: number) {
+  async setTotpLastStep(userId: number, step: number): Promise<boolean> {
     const u = this.users.get(userId);
-    if (u) u.totpLastStep = step;
+    if (!u) return false;
+    if (u.totpLastStep !== null && step <= u.totpLastStep) return false;
+    u.totpLastStep = step;
+    return true;
   }
   async createSession(s: SessionRecord) {
     this.sessions.set(s.tokenHash, { ...s });

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { inArray, like, or } from "drizzle-orm";
-import { adminUser, authEvent } from "@/db/schema";
+import { adminUser, auditLog, authEvent } from "@/db/schema";
 import { getDb } from "@/lib/db/client";
 import { createAdminUser, PgAdminStore } from "@/lib/auth/pg-store";
 import { passwordHasher } from "@/lib/auth/password";
@@ -53,7 +53,10 @@ describe.skipIf(!enabled)("2FA setup and recovery (real database)", () => {
     if (savedKey === undefined) delete process.env.SECRET_BOX_KEY;
     else process.env.SECRET_BOX_KEY = savedKey;
     await db.delete(authEvent).where(or(like(authEvent.key, `%${tag}%`), like(authEvent.key, `%${ip}%`)));
-    if (ids.length) await db.delete(adminUser).where(inArray(adminUser.id, ids)); // pending secrets, links, codes, sessions cascade
+    if (ids.length) {
+      await db.delete(auditLog).where(inArray(auditLog.userId, ids));
+      await db.delete(adminUser).where(inArray(adminUser.id, ids)); // pending secrets, links, codes, sessions cascade
+    }
   });
 
   it("before setup, sign-in is refused and points at the setup link", async () => {

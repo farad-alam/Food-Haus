@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createPasswordHasher, DEFAULT_ITERATIONS, deriveJs, WEBCRYPTO_MAX_ITERATIONS_WORKERS } from "@/lib/auth/password";
+import {
+  createPasswordHasher,
+  createPepperedPasswordHasher,
+  DEFAULT_ITERATIONS,
+  deriveJs,
+  WEBCRYPTO_MAX_ITERATIONS_WORKERS,
+  WORKERS_PEPPERED_ITERATIONS,
+} from "@/lib/auth/password";
 
 // Cloudflare Workers' Web Crypto refuses PBKDF2 above 100,000 iterations ("Pbkdf2 failed: iteration counts above
 // 100000 are not supported"). These tests reproduce that refusal and check that 600,000-iteration hashes keep working,
@@ -59,5 +66,24 @@ describe("PBKDF2 on Workers (above 100,000 iterations)", () => {
 
   it("a deliberately absurd stored iteration count is still refused before any work", async () => {
     expect(await full.verify(PW, "pbkdf2-sha256$99999999$AAAA$AAAA")).toBe(false);
+  });
+
+  it("peppered Workers hasher runs natively under the 100k cap, rejects wrong pepper, and upgrades legacy hashes", async () => {
+    const spy = asWorkers();
+    const pepper = createPepperedPasswordHasher("secret-master-key-a", WORKERS_PEPPERED_ITERATIONS);
+    const otherPepper = createPepperedPasswordHasher("secret-master-key-b", WORKERS_PEPPERED_ITERATIONS);
+    const h = await pepper.hash(PW);
+    expect(h).toMatch(/^pbkdf2-sha256-p1\$100000\$/);
+    expect(await pepper.verify(PW, h)).toBe(true);
+    expect(await pepper.verify("wrong password here 1", h)).toBe(false);
+    expect(await otherPepper.verify(PW, h)).toBe(false); // DB dump without server pepper cannot verify
+    expect(pepper.needsRehash(h)).toBe(false);
+    expect(pepper.dummyHash).toMatch(/^pbkdf2-sha256-p1\$100000\$/);
+    expect(spy).toHaveBeenCalled();
+
+    // Legacy hash verifies and is flagged for transparent upgrade on next sign-in.
+    const legacy = await createPasswordHasher(5_000).hash(PW);
+    expect(await pepper.verify(PW, legacy)).toBe(true);
+    expect(pepper.needsRehash(legacy)).toBe(true);
   });
 });

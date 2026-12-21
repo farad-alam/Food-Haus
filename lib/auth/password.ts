@@ -1,25 +1,30 @@
 // Password hashing and policy (R13.3).
 //
-// DEVIATION FROM THE SPEC, ON PURPOSE: R13.3 names argon2id or bcrypt. Neither
-// runs reliably on Cloudflare Workers — argon2 needs WebAssembly compiled from
-// bytes (which Workers forbid) and pure-JS bcrypt is slow and CPU-limited. This
-// uses PBKDF2-HMAC-SHA256 at 600,000 iterations, the current OWASP minimum for
-// that algorithm. It runs on the platform's native Web Crypto wherever that
-// accepts the iteration count (Node, tests). Cloudflare Workers' Web Crypto
-// REFUSES PBKDF2 above 100,000 iterations, so there (and only there) the same
-// algorithm runs in audited pure JavaScript (@noble/hashes), giving byte-for-byte
-// identical hashes: a hash made in Node verifies in a Worker and the reverse,
-// and a 600,000-iteration hash never has to be weakened. The stored format
-// is versioned, so moving to argon2id later (for example if hashing moves to a
-// Node service) only needs a new verifier plus `needsRehash`.
+// Two supported versioned formats:
+//  1. `pbkdf2-sha256$<iterations>$<salt>$<dk>`: legacy / standalone PBKDF2-HMAC-SHA256
+//     (600,000 iterations by default, using native Web Crypto where supported and
+//     audited pure-JS @noble/hashes fallback on Workers above 100,000 iterations).
+//  2. `pbkdf2-sha256-p1$<iterations>$<salt>$<dk>`: Workers-native peppered PBKDF2-HMAC-SHA256
+//     at 100,000 iterations (native C++ Web Crypto on Cloudflare Workers, ~5 ms non-blocking).
+//     Pre-hashes `HMAC-SHA256(pepper, NFKC(password))` using an HKDF-derived server pepper
+//     so an offline database dump without the runtime secret cannot be brute-forced, while
+//     eliminating the ~2-5 s synchronous JS isolate freeze on Cloudflare Workers.
+//
+// Legacy hashes verify seamlessly and upgrade transparently on the user's next sign-in.
 
 import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { deriveSubkey } from "./kdf";
 
 const PREFIX = "pbkdf2-sha256";
+const PEPPERED_PREFIX = "pbkdf2-sha256-p1";
 export const DEFAULT_ITERATIONS = 600_000;
+export const WORKERS_PEPPERED_ITERATIONS = 100_000;
 const SALT_BYTES = 16;
 const KEY_BITS = 256;
+
+const DUMMY_SALT_B64 = "AAAAAAAAAAAAAAAAAAAAAA"; // 16 zero bytes (base64url)
+const DUMMY_DK_B64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"; // 32 zero bytes (base64url)
 
 function toB64(bytes: Uint8Array): string {
   let s = "";
@@ -48,19 +53,33 @@ export function deriveJs(password: string, salt: Uint8Array, iterations: number)
   return pbkdf2(sha256, new TextEncoder().encode(password.normalize("NFKC")), salt, { c: iterations, dkLen: KEY_BITS / 8 });
 }
 
-async function derive(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<Uint8Array> {
+async function deriveBytes(input: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<Uint8Array> {
   try {
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password.normalize("NFKC")), "PBKDF2", false, ["deriveBits"]);
+    const key = await crypto.subtle.importKey("raw", input, "PBKDF2", false, ["deriveBits"]);
     const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, KEY_BITS);
     return new Uint8Array(bits);
   } catch (e) {
     // Only the known limit is handled: "iteration counts above 100000 are not supported" on Workers. Any other
     // failure is a real error and is thrown, never silently retried.
     if (iterations > WEBCRYPTO_MAX_ITERATIONS_WORKERS && /iteration|not supported|NotSupported/i.test(e instanceof Error ? `${e.name} ${e.message}` : String(e))) {
-      return deriveJs(password, salt, iterations);
+      return pbkdf2(sha256, input, salt, { c: iterations, dkLen: KEY_BITS / 8 });
     }
     throw e;
   }
+}
+
+function encodePassword(password: string): Uint8Array<ArrayBuffer> {
+  const bytes = new TextEncoder().encode(password.normalize("NFKC"));
+  const out = new Uint8Array(new ArrayBuffer(bytes.byteLength));
+  out.set(bytes);
+  return out;
+}
+
+async function pepperedInput(password: string, masterSecret: string): Promise<Uint8Array<ArrayBuffer>> {
+  const subkey = await deriveSubkey(masterSecret, "food-haus:password-pepper:v1");
+  const hmacKey = await crypto.subtle.importKey("raw", subkey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", hmacKey, encodePassword(password));
+  return new Uint8Array(mac);
 }
 
 function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -74,14 +93,17 @@ export type PasswordHasher = {
   hash(password: string): Promise<string>;
   verify(password: string, stored: string): Promise<boolean>;
   needsRehash(stored: string): boolean;
+  /** Precomputed valid dummy hash string for constant-time unknown-user checks (zero cold-start CPU). */
+  readonly dummyHash?: string;
 };
 
 export function createPasswordHasher(iterations: number = DEFAULT_ITERATIONS): PasswordHasher {
   return {
+    dummyHash: `${PREFIX}$${iterations}$${DUMMY_SALT_B64}$${DUMMY_DK_B64}`,
     async hash(password) {
       const salt = new Uint8Array(new ArrayBuffer(SALT_BYTES));
       crypto.getRandomValues(salt);
-      const dk = await derive(password, salt, iterations);
+      const dk = await deriveBytes(encodePassword(password), salt, iterations);
       return `${PREFIX}$${iterations}$${toB64(salt)}$${toB64(dk)}`;
     },
     async verify(password, stored) {
@@ -91,7 +113,7 @@ export function createPasswordHasher(iterations: number = DEFAULT_ITERATIONS): P
       const salt = fromB64(parts[2]);
       const expected = fromB64(parts[3]);
       if (!Number.isInteger(iter) || iter < 1 || iter > 10_000_000 || !salt || !expected) return false;
-      return constantTimeEqual(await derive(password, salt, iter), expected);
+      return constantTimeEqual(await deriveBytes(encodePassword(password), salt, iter), expected);
     },
     needsRehash(stored) {
       const parts = stored.split("$");
@@ -100,7 +122,53 @@ export function createPasswordHasher(iterations: number = DEFAULT_ITERATIONS): P
   };
 }
 
+/**
+ * Workers-native peppered PBKDF2-HMAC-SHA256 hasher:
+ *  - New hashes run natively in Web Crypto at 100k iterations (~5ms, non-blocking) with an HKDF server pepper.
+ *  - Existing unpeppered 600k hashes still verify and report `needsRehash(stored) === true` so they upgrade seamlessly.
+ */
+export function createPepperedPasswordHasher(
+  masterSecret: string,
+  iterations: number = WORKERS_PEPPERED_ITERATIONS,
+): PasswordHasher {
+  return {
+    dummyHash: `${PEPPERED_PREFIX}$${iterations}$${DUMMY_SALT_B64}$${DUMMY_DK_B64}`,
+    async hash(password) {
+      const salt = new Uint8Array(new ArrayBuffer(SALT_BYTES));
+      crypto.getRandomValues(salt);
+      const dk = await deriveBytes(await pepperedInput(password, masterSecret), salt, iterations);
+      return `${PEPPERED_PREFIX}$${iterations}$${toB64(salt)}$${toB64(dk)}`;
+    },
+    async verify(password, stored) {
+      const parts = stored.split("$");
+      if (parts.length !== 4) return false;
+      const [prefix, iterRaw, saltRaw, expectedRaw] = parts;
+      const iter = Number(iterRaw);
+      const salt = fromB64(saltRaw);
+      const expected = fromB64(expectedRaw);
+      if (!Number.isInteger(iter) || iter < 1 || iter > 10_000_000 || !salt || !expected) return false;
+      if (prefix === PEPPERED_PREFIX) {
+        return constantTimeEqual(await deriveBytes(await pepperedInput(password, masterSecret), salt, iter), expected);
+      }
+      if (prefix === PREFIX) {
+        return constantTimeEqual(await deriveBytes(encodePassword(password), salt, iter), expected);
+      }
+      return false;
+    },
+    needsRehash(stored) {
+      const parts = stored.split("$");
+      return parts.length !== 4 || parts[0] !== PEPPERED_PREFIX || Number(parts[1]) < iterations;
+    },
+  };
+}
+
 export const passwordHasher = createPasswordHasher();
+
+/** Runtime hasher for API routes: uses fast Workers-native peppered PBKDF2 when a secret is configured. */
+export function runtimePasswordHasher(): PasswordHasher {
+  const secret = process.env.PASSWORD_PEPPER?.trim() || process.env.SECRET_BOX_KEY?.trim();
+  return secret ? createPepperedPasswordHasher(secret) : passwordHasher;
+}
 
 // ---- policy ---------------------------------------------------------------
 

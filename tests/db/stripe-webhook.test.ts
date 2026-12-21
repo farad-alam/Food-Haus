@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
-import { offer, order, stripeEvent } from "@/db/schema";
+import { auditLog, offer, order, stripeEvent } from "@/db/schema";
 import { getDb } from "@/lib/db/client";
 import { processStripeEvent, type StripeEvent } from "@/lib/stripe-webhook";
 import { POST } from "@/app/api/stripe/webhook/route";
@@ -45,7 +45,10 @@ describe.skipIf(!enabled)("Stripe webhook (real database)", () => {
   const get = async (id: number) => (await db.select().from(order).where(eq(order.id, id)))[0];
 
   afterAll(async () => {
-    if (made.orders.length) await db.delete(order).where(inArray(order.id, made.orders));
+    if (made.orders.length) {
+      await db.delete(auditLog).where(inArray(auditLog.entity, made.orders.map((id) => `order:${id}`)));
+      await db.delete(order).where(inArray(order.id, made.orders));
+    }
     if (made.events.length) await db.delete(stripeEvent).where(inArray(stripeEvent.id, made.events));
     if (made.offers.length) await db.delete(offer).where(inArray(offer.id, made.offers));
   });
@@ -127,9 +130,34 @@ describe.skipIf(!enabled)("Stripe webhook (real database)", () => {
     expect(await get(o.id)).toMatchObject({ status: "cancelled", paymentStatus: "paid" });
   });
 
-  it("records and ignores unrelated event types", async () => {
+  it("records and ignores unrelated event types, and syncs refunds and disputes", async () => {
+    const o = await mkOrder({ stripePaymentIntentId: `pi_${tag}_1`, status: "received", paymentStatus: "paid" });
+    expect(await processStripeEvent(db, ev("customer.created", o), NOW)).toBe("ignored");
+    const alerts: string[] = [];
+    expect(
+      await processStripeEvent(
+        db,
+        ev("charge.dispute.created", o, { id: `dp_${tag}`, payment_intent: o.stripePaymentIntentId, reason: "fraudulent", amount: 1500 }),
+        NOW,
+        { onAlert: (a) => alerts.push(a.kind) },
+      ),
+    ).toBe("dispute_recorded");
+    expect(alerts).toEqual(["dispute_created"]);
+    expect(
+      await processStripeEvent(
+        db,
+        ev("charge.refunded", o, { id: `ch_${tag}`, payment_intent: o.stripePaymentIntentId, refunded: true, amount: 1500, amount_refunded: 1500 }),
+        NOW,
+      ),
+    ).toBe("refunded");
+    expect(await get(o.id)).toMatchObject({ status: "refunded", paymentStatus: "refunded" });
+  });
+
+  it("rejects events whose livemode disagrees with expectedLivemode", async () => {
     const o = await mkOrder();
-    expect(await processStripeEvent(db, ev("charge.refunded", o), NOW)).toBe("ignored");
+    const e = { ...ev("checkout.session.completed", o), livemode: false };
+    expect(await processStripeEvent(db, e, NOW, { expectedLivemode: true })).toBe("livemode_mismatch");
+    expect(await get(o.id)).toMatchObject({ status: "pending_payment", paymentStatus: "unpaid" });
   });
 
   describe("route", () => {

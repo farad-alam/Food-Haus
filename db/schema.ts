@@ -68,6 +68,7 @@ export const item = pgTable(
   (t) => [
     index("item_category_idx").on(t.categoryId),
     check("item_allergens_provenance", sql`(${t.allergens} is null) = (${t.allergensEnteredAt} is null)`),
+    check("item_price_positive", sql`${t.price} >= 1`),
   ],
 );
 
@@ -94,7 +95,10 @@ export const option = pgTable(
     allergens: jsonb("allergens").$type<string[] | null>(),
     allergensEnteredAt: timestamp("allergens_entered_at", { withTimezone: true }),
   },
-  (t) => [check("option_allergens_provenance", sql`(${t.allergens} is null) = (${t.allergensEnteredAt} is null)`)],
+  (t) => [
+    check("option_allergens_provenance", sql`(${t.allergens} is null) = (${t.allergensEnteredAt} is null)`),
+    check("option_price_non_negative", sql`${t.priceChange} >= 0`),
+  ],
 );
 
 export const offer = pgTable("offer", {
@@ -115,6 +119,7 @@ export const offer = pgTable("offer", {
 }, (t) => [
   // A promo code identifies one offer: unique ignoring case (the pricing engine matches case-insensitively).
   uniqueIndex("offer_code_idx").on(sql`lower(${t.code})`).where(sql`${t.code} is not null`),
+  check("offer_usage_bounds", sql`${t.usedCount} >= 0 and (${t.usageLimit} is null or ${t.usedCount} <= ${t.usageLimit})`),
 ]);
 
 export const order = pgTable(
@@ -147,6 +152,12 @@ export const order = pgTable(
     prepMinutes: integer("prep_minutes"),
     scheduledFor: timestamp("scheduled_for", { withTimezone: true }),
     stripeSessionId: text("stripe_session_id"),
+    // Stripe PaymentIntent id (pi_...), captured from webhooks to link refunds and chargebacks.
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    // SHA-256 fingerprint of the canonical checkout payload to detect conflicting idempotencyKey reuse.
+    payloadHash: text("payload_hash"),
+    // True once checkout.session.completed arrived with an asynchronous payment (e.g. Pay by Bank) still settling.
+    asyncPaymentPending: boolean("async_payment_pending").notNull().default(false),
     offerId: integer("offer_id").references(() => offer.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -161,21 +172,27 @@ export const order = pgTable(
     uniqueIndex("order_token_idx").on(t.token),
     uniqueIndex("order_idempotency_idx").on(t.idempotencyKey),
     uniqueIndex("order_stripe_session_idx").on(t.stripeSessionId),
+    index("order_stripe_pi_idx").on(t.stripePaymentIntentId),
     index("order_status_idx").on(t.status, t.createdAt),
     index("order_phone_idx").on(t.phone, t.createdAt),
     index("order_ip_idx").on(t.ipHash, t.createdAt),
+    check("order_money_bounds", sql`${t.subtotal} >= 0 and ${t.deliveryFee} >= 0 and ${t.discount} >= 0 and ${t.total} >= 0 and ${t.total} = ${t.subtotal} + ${t.deliveryFee} - ${t.discount}`),
   ],
 );
 
-export const orderItem = pgTable("order_item", {
-  id: serial("id").primaryKey(),
-  orderId: integer("order_id").notNull().references(() => order.id),
-  name: text("name").notNull(), // copied at order time
-  unitPrice: integer("unit_price").notNull(), // copied, pence
-  quantity: integer("quantity").notNull(),
-  options: jsonb("options").$type<{ name: string; priceChange: number }[]>().notNull().default([]),
-  lineTotal: integer("line_total").notNull(),
-});
+export const orderItem = pgTable(
+  "order_item",
+  {
+    id: serial("id").primaryKey(),
+    orderId: integer("order_id").notNull().references(() => order.id),
+    name: text("name").notNull(), // copied at order time
+    unitPrice: integer("unit_price").notNull(), // copied, pence
+    quantity: integer("quantity").notNull(),
+    options: jsonb("options").$type<{ name: string; priceChange: number }[]>().notNull().default([]),
+    lineTotal: integer("line_total").notNull(),
+  },
+  (t) => [check("order_item_bounds", sql`${t.unitPrice} >= 0 and ${t.quantity} >= 1 and ${t.lineTotal} >= 0`)],
+);
 
 // R8.5: every Stripe event id is stored; repeats are ignored.
 export const stripeEvent = pgTable("stripe_event", {
@@ -212,7 +229,7 @@ export const settings = pgTable("settings", {
   pausedMessage: text("paused_message"),
   defaultPrepMinutes: integer("default_prep_minutes").notNull().default(20),
   noticeBar: text("notice_bar"),
-  cashMaxPence: integer("cash_max_pence"), // R6.10; null = no cap
+  cashMaxPence: integer("cash_max_pence").default(5000), // R6.10; defaults to £50, null = no cap
   cashDailyCapPerPhone: integer("cash_daily_cap_per_phone").notNull().default(3), // R6.15
   cashDailyCapPerIp: integer("cash_daily_cap_per_ip").notNull().default(5), // R6.15
   contact: jsonb("contact").$type<Record<string, string | null>>().notNull().default({}), // shop contact and company details (lib/contact.ts); {} = not yet confirmed by the owner

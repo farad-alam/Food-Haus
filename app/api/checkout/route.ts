@@ -50,9 +50,10 @@ export async function POST(request: Request) {
         siteUrl: SITE_URL,
         // Only Cloudflare's header is trusted: X-Forwarded-For is client-controlled.
         clientIp: request.headers.get("cf-connecting-ip"),
-        ipHashKey: process.env.SECRET_BOX_KEY,
+        ipHashKey: process.env.IP_HASH_KEY || process.env.SECRET_BOX_KEY,
         stripeSecretKey: process.env.STRIPE_SECRET_KEY || undefined,
         turnstileSecret: process.env.TURNSTILE_SECRET_KEY || undefined,
+        requireProductionControls: process.env.APP_ENV === "production",
       },
       parsed.data,
     );

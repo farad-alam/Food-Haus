@@ -27,7 +27,7 @@ export async function POST(request: Request) {
         db: getDb(),
         now: new Date(),
         clientIp: request.headers.get("cf-connecting-ip"), // only Cloudflare's header is trusted
-        ipHashKey: process.env.SECRET_BOX_KEY,
+        ipHashKey: process.env.IP_HASH_KEY || process.env.SECRET_BOX_KEY,
         cardAvailable: Boolean(process.env.STRIPE_SECRET_KEY),
       },
       parsed.data,
