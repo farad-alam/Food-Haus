@@ -8,6 +8,9 @@ const o: EmailOrder = {
   token: "abcdefghijklmnopqrstuv",
   type: "delivery",
   name: `Eve <script>alert(1)</script> & "Co"`,
+  phone: "+447123456789",
+  address: "42 Selbourne Road",
+  postcode: "LU4 8NU",
   paymentMethod: "cash",
   paymentStatus: "unpaid",
   subtotal: 1598,
@@ -20,11 +23,12 @@ const o: EmailOrder = {
 
 describe("customer email", () => {
   const m = renderCustomerEmail(o, "https://foodhaus.test", DEFAULT_CONTACT);
-  it("has the number, items, totals, payment, allergen reminder, phone and private link", () => {
+  it("has the number, delivery location, items, totals, payment, allergen reminder, phone and private link", () => {
     expect(m.subject).toBe("Food Haus order 1042 confirmed");
-    for (const s of ["1042", "2 x Classic Burger (Meal)", "£17.48", "Pay £17.48 in cash on delivery", "Allergies or intolerances?", "printed allergen list", "07438 795428", "https://foodhaus.test/order/abcdefghijklmnopqrstuv"]) {
+    for (const s of ["1042", "Delivery to 42 Selbourne Road, LU4 8NU", "2 x Classic Burger (Meal)", "£17.48", "Pay £17.48 in cash on delivery", "Allergies or intolerances?", "printed allergen list", "07438 795428", "https://foodhaus.test/order/abcdefghijklmnopqrstuv"]) {
       expect(m.text).toContain(s);
     }
+    expect(m.html).toContain("42 Selbourne Road, LU4 8NU");
     expect(m.html).toContain("https://foodhaus.test/order/abcdefghijklmnopqrstuv");
   });
   it("escapes customer-supplied text in HTML", () => {
@@ -45,20 +49,27 @@ describe("customer email", () => {
 });
 
 describe("shop alert email", () => {
-  const m = renderShopEmail(o);
-  it("carries number, items, payment and note but no customer contact details (R13.10)", () => {
-    expect(m.text).toContain("New order 1042");
-    expect(m.text).toContain("CASH £17.48 to collect");
+  const m = renderShopEmail(o, "https://foodhaus.test");
+  it("carries order type, payment status, customer phone, delivery location, items, note, and admin link (HTML-escaped)", () => {
+    expect(m.text).toContain("New order #1042 (DELIVERY)");
+    expect(m.text).toContain("Order type: Delivery");
+    expect(m.text).toContain("UNPAID — Cash on delivery (£17.48 to collect)");
+    expect(m.text).toContain("Phone: 07123 456789");
+    expect(m.text).toContain("Delivery location: 42 Selbourne Road, LU4 8NU");
     expect(m.text).toContain("2 x Classic Burger");
     expect(m.text).toContain("no onions");
-    expect(m.text + m.html + m.subject).not.toContain("Eve");
+    expect(m.text).toContain("https://foodhaus.test/admin");
+    expect(m.html).toContain("https://foodhaus.test/admin");
+    expect(m.html).not.toContain("<script>");
     expect(m.html).not.toContain("<img");
+    expect(m.html).toContain("&lt;script&gt;");
   });
-  it("marks paid card orders clearly without customer PII", () => {
-    const paid = renderShopEmail({ ...o, paymentMethod: "card", paymentStatus: "paid" });
-    expect(paid.subject).toBe("New order 1042 - DELIVERY - PAID");
-    expect(paid.html).toContain("PAID by card £17.48");
-    expect(paid.text + paid.html + paid.subject).not.toContain("Eve");
+  it("marks paid card and collection orders clearly", () => {
+    const paid = renderShopEmail({ ...o, type: "collection", address: null, postcode: null, paymentMethod: "card", paymentStatus: "paid" }, "https://foodhaus.test");
+    expect(paid.subject).toBe("New order 1042 - COLLECTION - PAID");
+    expect(paid.html).toContain("PAID online by card (£17.48)");
+    expect(paid.text).toContain("Order type: Collection");
+    expect(paid.text).not.toContain("Delivery location:");
   });
 });
 

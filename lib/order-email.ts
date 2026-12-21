@@ -20,6 +20,9 @@ export type EmailOrder = {
   token: string;
   type: "delivery" | "collection";
   name: string;
+  phone?: string | null;
+  address?: string | null;
+  postcode?: string | null;
   paymentMethod: "card" | "cash";
   paymentStatus: string;
   subtotal: number;
@@ -34,6 +37,11 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+function deliveryLocation(o: Pick<EmailOrder, "address" | "postcode">): string | null {
+  const parts = [o.address?.trim(), o.postcode?.trim()].filter((x): x is string => Boolean(x));
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
 const itemText = (i: EmailOrder["items"][number]) =>
   `${i.quantity} x ${i.name}${i.options.length ? ` (${i.options.map((o) => o.name).join(", ")})` : ""}`;
 
@@ -41,6 +49,7 @@ export function renderCustomerEmail(o: EmailOrder, siteUrl: string, contact: Con
   const link = `${siteUrl}/order/${o.token}`;
   const phone = phoneDisplay(contact.phone);
   const address = fullAddress(contact);
+  const deliverTo = o.type === "delivery" ? deliveryLocation(o) : null;
   const allergen =
     `Allergies or intolerances? Check the allergen information at ${siteUrl}/allergens, and call us on ${phone} before you eat if you are unsure.` +
     (o.type === "delivery" ? " A printed allergen list is included in your delivery bag." : "");
@@ -50,7 +59,7 @@ export function renderCustomerEmail(o: EmailOrder, siteUrl: string, contact: Con
     ...(o.discount ? [["Offer", `-${formatPenceExact(o.discount)}`]] : []),
     ["Total", formatPenceExact(o.total)],
   ];
-  const how = o.type === "delivery" ? "Delivery" : `Collection from ${address}`;
+  const how = o.type === "delivery" ? (deliverTo ? `Delivery to ${deliverTo}` : "Delivery") : `Collection from ${address}`;
 
   const text = [
     `Thanks ${o.name}, we've got your order.`,
@@ -145,31 +154,106 @@ export function renderCustomerEmail(o: EmailOrder, siteUrl: string, contact: Con
   return { to: "", subject: `Food Haus order ${o.number} confirmed`, text, html };
 }
 
-export function renderShopEmail(o: EmailOrder): EmailMessage & { subject: string } {
-  const pay = o.paymentMethod === "cash" ? `CASH ${formatPenceExact(o.total)} to collect` : `PAID by card ${formatPenceExact(o.total)}`;
+export function renderShopEmail(o: EmailOrder, siteUrl?: string): EmailMessage & { subject: string } {
+  const isCash = o.paymentMethod === "cash";
+  const isPaid = !isCash && o.paymentStatus === "paid";
   const kind = o.type === "delivery" ? "DELIVERY" : "COLLECTION";
-  const lines = o.items.map(itemText);
-  const text = [`New order ${o.number}: ${kind}`, pay, "", ...lines, ...(o.note ? ["", `Note: ${o.note}`] : [])].join("\n");
-  const payBg = o.paymentMethod === "cash" ? "#fef3c7" : "#dcfce7";
-  const payFg = o.paymentMethod === "cash" ? "#92400e" : "#166534";
+  const kindLabel = o.type === "delivery" ? "Delivery" : "Collection";
+  const pay = isCash
+    ? `UNPAID — Cash on ${o.type === "delivery" ? "delivery" : "collection"} (${formatPenceExact(o.total)} to collect)`
+    : isPaid
+      ? `PAID online by card (${formatPenceExact(o.total)})`
+      : `Payment status: ${o.paymentStatus} (${formatPenceExact(o.total)})`;
+  const deliverTo = o.type === "delivery" ? deliveryLocation(o) : null;
+  const customerPhone = o.phone?.trim() ? phoneDisplay(o.phone.trim()) : null;
+  const telLink = o.phone?.trim() ? `tel:${o.phone.trim().replace(/[^+\d]/g, "")}` : null;
+  const adminUrl = siteUrl ? `${siteUrl.replace(/\/+$/, "")}/admin` : null;
+
+  const totals: [string, string][] = [
+    ["Subtotal", formatPenceExact(o.subtotal)],
+    ...(o.deliveryFee ? [["Delivery fee", formatPenceExact(o.deliveryFee)] as [string, string]] : []),
+    ...(o.discount ? [["Discount", `-${formatPenceExact(o.discount)}`] as [string, string]] : []),
+    ["Total", formatPenceExact(o.total)],
+  ];
+  const lines = o.items.map((i) => `${itemText(i)} — ${formatPenceExact(i.lineTotal)}`);
+
+  const text = [
+    `New order #${o.number} (${kind})`,
+    `Order type: ${kindLabel}`,
+    `Payment: ${pay}`,
+    "",
+    `Customer: ${o.name}`,
+    ...(customerPhone ? [`Phone: ${customerPhone}`] : []),
+    ...(deliverTo ? [`Delivery location: ${deliverTo}`] : []),
+    "",
+    "Items:",
+    ...lines,
+    "",
+    ...totals.map(([k, v]) => `${k}: ${v}`),
+    ...(o.note ? ["", `Customer note: ${o.note}`] : []),
+    ...(adminUrl ? ["", `Log in to the Admin Dashboard to accept and manage this order: ${adminUrl}`] : []),
+  ].join("\n");
+
+  const payBg = isPaid ? "#dcfce7" : "#fef3c7";
+  const payFg = isPaid ? "#166534" : "#92400e";
+  const typeBg = o.type === "delivery" ? "#e0f2fe" : "#f3e8ff";
+  const typeFg = o.type === "delivery" ? "#075985" : "#6b21a8";
+
+  const itemRows = o.items
+    .map(
+      (i) =>
+        `<tr><td style="padding:8px 0;border-bottom:1px solid #ece5db;font-size:14px;color:#111111"><strong>${escapeHtml(itemText(i))}</strong></td><td align="right" style="padding:8px 0 8px 12px;border-bottom:1px solid #ece5db;font-size:14px;font-weight:700;color:#111111;white-space:nowrap">${formatPenceExact(i.lineTotal)}</td></tr>`,
+    )
+    .join("");
+  const totalRows = totals
+    .map(([k, v]) => {
+      const isTotal = k === "Total";
+      return `<tr><td style="padding:4px 0;${isTotal ? "border-top:1px solid #e4e4e7;padding-top:8px;font-weight:800;font-size:15px;color:#111111;" : "font-size:13.5px;color:#52525b;"}">${escapeHtml(k)}</td><td align="right" style="padding:4px 0;${isTotal ? "border-top:1px solid #e4e4e7;padding-top:8px;font-weight:800;font-size:15px;color:#111111;" : "font-size:13.5px;font-weight:600;color:#18181b;"}white-space:nowrap">${escapeHtml(v)}</td></tr>`;
+    })
+    .join("");
+
   const html = `<!doctype html><html lang="en"><body style="margin:0;padding:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:20px 12px">
 <tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden">
-<tr><td style="background:#101010;padding:16px 20px;color:#ffffff">
-  <div style="font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#F47B20">Food Haus Kitchen Backup Alert</div>
-  <h1 style="margin:6px 0 0;font-size:22px;line-height:1.2;color:#ffffff">New order #${o.number} · ${kind}</h1>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden">
+<tr><td style="background:#101010;padding:18px 22px;color:#ffffff">
+  <div style="font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#F47B20">Food Haus New Order Alert</div>
+  <h1 style="margin:6px 0 0;font-size:22px;line-height:1.2;color:#ffffff">Order #${o.number} · ${kindLabel}</h1>
 </td></tr>
-<tr><td style="padding:20px">
-  <div style="display:inline-block;background:${payBg};color:${payFg};font-size:14px;font-weight:800;padding:8px 14px;border-radius:10px;margin-bottom:16px">${escapeHtml(pay)}</div>
-  <ul style="margin:0;padding-left:20px;font-size:15px;line-height:1.65;color:#111111">${lines.map((l) => `<li style="margin-bottom:4px"><strong>${escapeHtml(l)}</strong></li>`).join("")}</ul>
-  ${o.note ? `<div style="margin-top:16px;padding:12px 14px;background:#fff4e8;border-left:4px solid #F47B20;border-radius:8px;font-size:14px;color:#18181b"><strong>Customer note:</strong> ${escapeHtml(o.note)}</div>` : ""}
+<tr><td style="padding:20px 22px">
+  <div style="margin-bottom:14px">
+    <span style="display:inline-block;background:${typeBg};color:${typeFg};font-size:12px;font-weight:800;padding:6px 12px;border-radius:999px;margin:0 6px 6px 0;text-transform:uppercase">${kind}</span>
+    <span style="display:inline-block;background:${payBg};color:${payFg};font-size:13px;font-weight:800;padding:6px 12px;border-radius:999px;margin-bottom:6px">${escapeHtml(pay)}</span>
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7f2;border:1px solid #ece5db;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:14px;line-height:1.6">
+    <tr><td style="color:#52525b;width:130px;vertical-align:top">Customer</td><td style="font-weight:700;color:#111111">${escapeHtml(o.name)}</td></tr>
+    ${customerPhone ? `<tr><td style="color:#52525b;vertical-align:top">Phone</td><td style="font-weight:700;color:#111111">${telLink ? `<a href="${escapeHtml(telLink)}" style="color:#c2410c;text-decoration:underline">${escapeHtml(customerPhone)}</a>` : escapeHtml(customerPhone)}</td></tr>` : ""}
+    <tr><td style="color:#52525b;vertical-align:top">Order type</td><td style="font-weight:700;color:#111111">${kindLabel}</td></tr>
+    ${deliverTo ? `<tr><td style="color:#52525b;vertical-align:top">Delivery location</td><td style="font-weight:700;color:#111111">${escapeHtml(deliverTo)}</td></tr>` : ""}
+  </table>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #101010;margin-bottom:12px">${itemRows}</table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;border-radius:10px;padding:10px 14px;margin-bottom:16px">${totalRows}</table>
+
+  ${o.note ? `<div style="margin:0 0 18px;padding:12px 14px;background:#fff4e8;border-left:4px solid #F47B20;border-radius:8px;font-size:14px;color:#18181b"><strong>Customer note:</strong> ${escapeHtml(o.note)}</div>` : ""}
+
+  ${
+    adminUrl
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px">
+    <tr><td style="background:#F47B20;border-radius:999px">
+      <a href="${escapeHtml(adminUrl)}" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:800;color:#101010;text-decoration:none">Open Admin Dashboard →</a>
+    </td></tr>
+  </table>
+  <p style="margin:0;font-size:12.5px;color:#52525b">Log in to your Admin Dashboard to accept, prepare, and see all order details: <a href="${escapeHtml(adminUrl)}" style="color:#c2410c">${escapeHtml(adminUrl)}</a></p>`
+      : ""
+  }
 </td></tr>
 </table>
 </td></tr>
 </table>
 </body></html>`;
-  return { to: "", subject: `New order ${o.number} - ${kind} - ${o.paymentMethod === "cash" ? "CASH" : "PAID"}`, text, html };
+  return { to: "", subject: `New order ${o.number} - ${kind} - ${isCash ? "CASH" : "PAID"}`, text, html };
 }
 
 export type OrderEmailDeps = {
@@ -202,6 +286,9 @@ export async function sendOrderEmails(deps: OrderEmailDeps, orderId: number): Pr
       token: row.token,
       type: row.type,
       name: row.customerName,
+      phone: row.phone,
+      address: row.address,
+      postcode: row.postcode,
       paymentMethod: row.paymentMethod,
       paymentStatus: row.paymentStatus,
       subtotal: row.subtotal,
@@ -215,7 +302,7 @@ export async function sendOrderEmails(deps: OrderEmailDeps, orderId: number): Pr
     const jobs: { column: "confirmationEmailedAt" | "shopNotifiedAt"; message: EmailMessage }[] = [
       { column: "confirmationEmailedAt", message: { ...renderCustomerEmail(data, deps.siteUrl, (await loadContact(db)).contact), to: row.email } },
     ];
-    if (deps.shopTo) jobs.push({ column: "shopNotifiedAt", message: { ...renderShopEmail(data), to: deps.shopTo } });
+    if (deps.shopTo) jobs.push({ column: "shopNotifiedAt", message: { ...renderShopEmail(data, deps.siteUrl), to: deps.shopTo } });
 
     for (const job of jobs) {
       const col = order[job.column];

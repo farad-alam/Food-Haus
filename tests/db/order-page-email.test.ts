@@ -77,7 +77,8 @@ describe.skipIf(!enabled)("order page data + emails (real database)", () => {
     await Promise.all([1, 2, 3].map(() => sendOrderEmails(deps, o.id)));
     expect(sent.map((m) => m.to).sort()).toEqual(["customer@example.test", "shop@example.test"]);
     const shop = sent.find((m) => m.to === "shop@example.test")!;
-    expect(shop.text + shop.html).not.toMatch(/customer@example|\+447123|Secret Street|Test Person/);
+    expect(shop.text).toContain("1 Secret Street, LU4 8NU");
+    expect(shop.text).toContain("https://s.test/admin");
     expect(sent.find((m) => m.to === "customer@example.test")!.text).toContain(`https://s.test/order/${o.token}`);
     await sendOrderEmails(deps, o.id);
     expect(sent).toHaveLength(2);
