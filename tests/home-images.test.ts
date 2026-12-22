@@ -36,8 +36,8 @@ describe("the built-in home photos really exist", () => {
       }
     }
   });
-  it("the six seeded categories each have a built-in tile photo", () => {
-    expect(Object.keys(HOME_DEFAULTS.categories).sort()).toEqual(["burgers", "loaded-fries", "sides", "tenders", "wings", "wraps"]);
+  it("the seeded categories (including drinks) each have a built-in tile photo", () => {
+    expect(Object.keys(HOME_DEFAULTS.categories).sort()).toEqual(["burgers", "drink", "drinks", "loaded-fries", "sides", "tenders", "wings", "wraps"]);
   });
   it("a banner id is kept and junk is dropped", () => {
     const ID = "food-haus/menu/0123456789abcdef";

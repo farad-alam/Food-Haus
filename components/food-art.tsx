@@ -64,6 +64,14 @@ const Sides = () => (
     <circle cx="43" cy="25" r="4" fill={BUN} />
   </g>
 );
+const Drink = () => (
+  <g>
+    <path d="M36 22 l5 -11" stroke={CREAM} strokeWidth="3.5" strokeLinecap="round" />
+    <path d="M19 25 h26 l-3.5 29 a4 4 0 0 1 -4 3.5 h-11 a4 4 0 0 1 -4 -3.5 z" fill={RED} />
+    <path d="M21.5 34 h21 l-1.2 10 h-18.6 z" fill={CHEESE} />
+    <rect x="16" y="20" width="32" height="6" rx="3" fill={CREAM} />
+  </g>
+);
 
 const CATEGORY_ART: Record<string, () => React.ReactNode> = {
   burgers: Burger,
@@ -72,6 +80,8 @@ const CATEGORY_ART: Record<string, () => React.ReactNode> = {
   "loaded-fries": Fries,
   tenders: Tenders,
   sides: Sides,
+  drinks: Drink,
+  drink: Drink,
 };
 
 /** A drawn icon for a category tile or card, until the owner uploads a photo for it. Unknown categories get the plate. */
