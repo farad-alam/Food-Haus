@@ -9,6 +9,7 @@ import { beginCheckoutEvent, promoAppliedEvent, track } from "@/lib/analytics-ev
 import type { UpsellCatalogItem } from "@/lib/checkout-upsell";
 import { Turnstile } from "@/components/turnstile";
 import { MAX_NOTE } from "@/lib/basket-store";
+import { normaliseUkMobile, sanitiseUkPhoneInput } from "@/lib/checkout-schema";
 import { formatPenceExact } from "@/lib/money";
 import { parsePostcode } from "@/lib/pricing";
 import { useContact } from "@/components/contact-context";
@@ -64,6 +65,7 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
   const [cardAvailable, setCardAvailable] = useState<boolean | null>(null);
   const [postcode, setPostcode] = useState("");
   const [form, setForm] = useState({ name: "", phone: "", email: "", address: "" });
+  const [phoneTouched, setPhoneTouched] = useState(false);
   const [quoteNetErr, setQuoteNetErr] = useState("");
   const [quoteRetry, setQuoteRetry] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -161,9 +163,17 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
     }
   }
 
+  const phoneValid = normaliseUkMobile(form.phone) !== null;
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
+    if (!normaliseUkMobile(form.phone)) {
+      setPhoneTouched(true);
+      setFieldErrors((fe) => ({ ...fe, phone: "Enter a valid UK mobile number, for example 07123 456789." }));
+      setBanner("Please check the highlighted details below.");
+      return;
+    }
     setSubmitting(true);
     setBanner("");
     setFieldErrors({});
@@ -402,8 +412,32 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
               </div>
               <div>
                 <label htmlFor="phone" className="block text-sm font-bold">UK mobile number</label>
-                <input id="phone" name="phone" type="tel" inputMode="tel" className={input} placeholder="07123 456789" autoComplete="tel" value={form.phone} onChange={setField("phone")} required {...aria("phone")} />
+                <input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  className={input}
+                  placeholder="07123 456789"
+                  autoComplete="tel"
+                  maxLength={17}
+                  value={form.phone}
+                  onChange={(e) => {
+                    const clean = sanitiseUkPhoneInput(e.target.value);
+                    setForm((f) => ({ ...f, phone: clean }));
+                    if (fieldErrors.phone) setFieldErrors((fe) => ({ ...fe, phone: "" }));
+                  }}
+                  onBlur={() => setPhoneTouched(true)}
+                  required
+                  {...aria("phone")}
+                />
                 {fieldErr("phone")}
+                {!fieldErrors.phone && form.phone.trim() !== "" && phoneValid && (
+                  <p className="mt-1 text-xs font-bold text-emerald-400">✓ Valid UK mobile</p>
+                )}
+                {!fieldErrors.phone && phoneTouched && form.phone.trim() !== "" && !phoneValid && (
+                  <p className="mt-1 text-xs font-bold text-red-400">Enter a valid UK mobile number, for example 07123 456789.</p>
+                )}
               </div>
               <div>
                 <label htmlFor="email" className="block text-sm font-bold">Email address</label>

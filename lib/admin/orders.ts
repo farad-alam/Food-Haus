@@ -1,4 +1,4 @@
-import { asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { order, orderItem, settings } from "@/db/schema";
 import type { Db } from "@/lib/db/client";
 
@@ -40,7 +40,7 @@ export async function loadBoard(db: Db, now: Date): Promise<{ active: BoardOrder
     .where(
       sql`(${inArray(order.status, [...ACTIVE])}) or (${inArray(order.status, [...CLOSED])} and ${gte(order.updatedAt, since)})`,
     )
-    .orderBy(asc(order.createdAt));
+    .orderBy(desc(order.createdAt), desc(order.id));
   const ids = rows.map((r) => r.id);
   const lines = ids.length ? await db.select().from(orderItem).where(inArray(orderItem.orderId, ids)).orderBy(asc(orderItem.id)) : [];
   const [s] = await db.select({ d: settings.defaultPrepMinutes, p: settings.paused, m: settings.pausedMessage }).from(settings).where(eq(settings.id, 1)).limit(1);
@@ -66,7 +66,7 @@ export async function loadBoard(db: Db, now: Date): Promise<{ active: BoardOrder
   const all = rows.map(toBoard);
   return {
     active: all.filter((o) => (ACTIVE as readonly string[]).includes(o.status)),
-    recent: all.filter((o) => !(ACTIVE as readonly string[]).includes(o.status)).reverse(),
+    recent: all.filter((o) => !(ACTIVE as readonly string[]).includes(o.status)),
     defaultPrepMinutes: s?.d ?? 20,
     paused: s?.p ?? false,
     pausedMessage: s?.m ?? null,

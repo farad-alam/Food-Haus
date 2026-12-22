@@ -209,12 +209,12 @@ describe.skipIf(!enabled)("admin routes (real database)", () => {
       }
     });
 
-    it("an owner/manager session idle for over 30 minutes is rejected (R9.2)", async () => {
+    it("an owner/manager session idle for over 1 hour is rejected (R9.2)", async () => {
       const code = (await totpAt(totpSecret, Date.now() + 30_000))!; // next step: the previous one was used above
       const { cookie, body } = await signIn(emails.owner, { totp: code });
       if (!body.ok) return; // clock-step edge: covered by the service tests
       const { hashToken } = await import("@/lib/auth/service");
-      await adminStore().touchSession(await hashToken(cookie.split("=")[1]), new Date(Date.now() - 31 * 60_000));
+      await adminStore().touchSession(await hashToken(cookie.split("=")[1]), new Date(Date.now() - 61 * 60_000));
       const res = await board(new Request(`${ORIGIN}/api/admin/orders`, { headers: { cookie } }));
       expect(res.status).toBe(401);
       expect((await res.json()).reason).toBe("idle_timeout");

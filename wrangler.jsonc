@@ -17,7 +17,8 @@
   // Non-secret config only. Secrets (Stripe keys, DB URL, email key) are set
   // with `wrangler secret put` / the dashboard — never committed (R13.6).
   "vars": {
-    "APP_ENV": "production"
+    "APP_ENV": "production",
+    "FEATURABLE_WIDGET_ID": "961ca019-8b07-487e-9357-935837e3f7ba"
   },
   // Cache bindings for on-demand revalidation (open-next.config.ts).
   // The ids below are placeholders for LOCAL dev only; create the real ones with
@@ -42,7 +43,8 @@
       "keep_vars": true,
       "vars": {
         "APP_ENV": "production",
-        "ADMIN_TWO_STEP": "on"
+        "ADMIN_TWO_STEP": "on",
+        "FEATURABLE_WIDGET_ID": "961ca019-8b07-487e-9357-935837e3f7ba"
       }
     }
   },

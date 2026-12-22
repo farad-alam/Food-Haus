@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { GOOGLE_MAPS_PROFILE_URL, parseFeaturablePayload } from "@/lib/featurable-reviews";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearFeaturableFallback, getFeaturableReviews, GOOGLE_MAPS_PROFILE_URL, parseFeaturablePayload } from "@/lib/featurable-reviews";
+import { clearLocalCache } from "@/lib/local-cache";
 
 describe("featurable-reviews parser", () => {
   it("parses Featurable v2 nested widget payload accurately", () => {
@@ -107,5 +108,54 @@ describe("featurable-reviews parser", () => {
     expect(parseFeaturablePayload(null)).toBeNull();
     expect(parseFeaturablePayload({})).toBeNull();
     expect(parseFeaturablePayload({ widget: { reviews: [] } })).toBeNull();
+  });
+});
+
+describe("getFeaturableReviews caching & resilience", () => {
+  const WIDGET = "961ca019-8b07-487e-9357-935837e3f7ba";
+  const goodPayload = {
+    success: true,
+    widget: {
+      uuid: WIDGET,
+      rating: { average: 4.8, total: 22 },
+      reviews: [{ id: "r1", rating: 5, text: "Great burgers!", author: { name: "Tariq" } }],
+    },
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    clearLocalCache("reviews:featurable:");
+    clearFeaturableFallback();
+  });
+
+  it("does not cache transient HTTP failures as null, so the next request recovers", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("error", { status: 500 }))
+      .mockResolvedValueOnce(Response.json(goodPayload));
+
+    expect(await getFeaturableReviews(WIDGET)).toBeNull();
+    const recovered = await getFeaturableReviews(WIDGET);
+    expect(recovered).not.toBeNull();
+    expect(recovered!.averageRating).toBe(4.8);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to last-known-good reviews when Featurable fails after cache expiry", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json(goodPayload))
+      .mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
+
+    const first = await getFeaturableReviews(WIDGET);
+    expect(first?.totalReviewCount).toBe(22);
+
+    // Expire the local cache entry without clearing lastGood.
+    clearLocalCache("reviews:featurable:");
+    const fallback = await getFeaturableReviews(WIDGET);
+    expect(fallback).not.toBeNull();
+    expect(fallback!.averageRating).toBe(4.8);
+    expect(fallback!.reviews[0].authorName).toBe("Tariq");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

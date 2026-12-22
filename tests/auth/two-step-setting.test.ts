@@ -69,7 +69,7 @@ describe("sign-in with two-step OFF", () => {
     expect(await signIn("owner@foodhaus.test", { twoStep: false })).toEqual({ ok: false, reason: "locked" });
   });
 
-  it("keeps the 30 minute inactivity sign-out and 12 hour limit for owner and manager", async () => {
+  it("keeps the 1 hour inactivity sign-out and 12 hour limit for owner and manager", async () => {
     const r = await signIn("owner@foodhaus.test", { twoStep: false });
     if (!r.ok) throw new Error("sign-in failed");
     expect(r.expiresAt.getTime() - T0.getTime()).toBe(OWNER_MANAGER_ABSOLUTE_MS);

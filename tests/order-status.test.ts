@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIVE_STATUSES, orderWasPlaced, paymentLine, statusLine } from "@/lib/order-status";
+import { ACTIVE_STATUSES, formatRelativeAge, orderWasPlaced, paymentLine, statusLine } from "@/lib/order-status";
 
 const base = { type: "collection" as const, paymentMethod: "card" as const, prepMinutes: null, rejectionReason: null };
 
@@ -32,5 +32,32 @@ describe("order status wording", () => {
     for (const s of ["pending_payment", "cancelled", "rejected"]) expect(orderWasPlaced(s)).toBe(false);
     expect(ACTIVE_STATUSES).not.toContain("completed");
     expect(ACTIVE_STATUSES).toContain("pending_payment");
+  });
+});
+
+describe("formatRelativeAge", () => {
+  const NOW = Date.parse("2026-12-23T12:00:00Z");
+  const ago = (mins: number) => new Date(NOW - mins * 60_000).toISOString();
+
+  it.each([
+    [0, "just now"],
+    [0.5, "just now"],
+    [-5, "just now"], // clock skew in the future clamps safely
+    [1, "1 min ago"],
+    [59, "59 min ago"],
+    [60, "1 hr ago"],
+    [5 * 60, "5 hr ago"],
+    [23 * 60, "23 hr ago"],
+    [24 * 60, "1 day ago"],
+    [2992, "2 days ago"],
+    [6 * 24 * 60, "6 days ago"],
+    [7 * 24 * 60, "1 week ago"],
+    [21 * 24 * 60, "3 weeks ago"],
+    [30 * 24 * 60, "1 month ago"],
+    [90 * 24 * 60, "3 months ago"],
+    [365 * 24 * 60, "1 yr ago"],
+    [730 * 24 * 60, "2 yrs ago"],
+  ])("%s minutes ago → %s", (mins, expected) => {
+    expect(formatRelativeAge(ago(mins), NOW)).toBe(expected);
   });
 });

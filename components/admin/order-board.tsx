@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPenceExact } from "@/lib/money";
+import { formatRelativeAge } from "@/lib/order-status";
 import { formatNextWake, isBoardSleeping, type BoardSchedule } from "@/lib/admin/board-sleep";
 import type { BoardOrder } from "@/lib/admin/orders";
 import type { Dashboard } from "@/lib/admin/dashboard";
@@ -629,7 +630,7 @@ function OrderCard({
           </div>
           <p className="text-xs text-muted lg:mt-1">
             {clock.format(new Date(o.createdAt))} ·{" "}
-            <strong className={age >= 15 && isNew ? "text-red-400" : "text-text"}>{age}m ago</strong>
+            <strong className={age >= 15 && isNew ? "text-red-400" : "text-text"}>{formatRelativeAge(o.createdAt, now)}</strong>
           </p>
           <div className="flex flex-wrap gap-1.5 text-[11px] font-extrabold lg:mt-2">
             <span className="rounded-md bg-surface-2 px-2 py-0.5 uppercase tracking-wider text-text">{o.type}</span>

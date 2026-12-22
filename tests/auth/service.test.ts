@@ -181,21 +181,21 @@ describe("sessions", () => {
   it("background polling (touch: false) never counts as activity, so an open board cannot defeat the idle timeout", async () => {
     const token = await signIn("manager@foodhaus.test", PASSWORDS.manager, true);
     store.touches = 0;
-    // 29 minutes of polling every minute: no touches, session still valid...
-    for (let m = 1; m <= 29; m++) expect((await authenticate(store, token, later(m * MIN), { touch: false })).ok).toBe(true);
+    // 59 minutes of polling every minute: no touches, session still valid...
+    for (let m = 1; m <= 59; m++) expect((await authenticate(store, token, later(m * MIN), { touch: false })).ok).toBe(true);
     expect(store.touches).toBe(0);
-    // ...so at 31 minutes since the last REAL activity the idle timeout applies even though polling continued.
-    expect(await authenticate(store, token, later(31 * MIN), { touch: false })).toEqual({ ok: false, reason: "idle_timeout" });
+    // ...so at 61 minutes since the last REAL activity the idle timeout applies even though polling continued.
+    expect(await authenticate(store, token, later(61 * MIN), { touch: false })).toEqual({ ok: false, reason: "idle_timeout" });
   });
 
-  it("manager is logged out after 30 minutes idle (R9.2) but activity keeps them in", async () => {
+  it("manager is logged out after 1 hour idle (R9.2) but activity keeps them in", async () => {
     const token = await signIn("manager@foodhaus.test", PASSWORDS.manager, true);
-    expect((await authenticate(store, token, later(OWNER_MANAGER_IDLE_MS - MIN))).ok).toBe(true); // 29 min: refreshes lastSeen
-    expect((await authenticate(store, token, later(2 * OWNER_MANAGER_IDLE_MS - 2 * MIN))).ok).toBe(true); // 58 min: 29 min gap, still fine
-    // Last activity was at 58 min. 31 minutes of silence later (89 min) they are logged out.
-    const idle = await authenticate(store, token, later(58 * MIN + OWNER_MANAGER_IDLE_MS + MIN));
+    expect((await authenticate(store, token, later(OWNER_MANAGER_IDLE_MS - MIN))).ok).toBe(true); // 59 min: refreshes lastSeen
+    expect((await authenticate(store, token, later(2 * OWNER_MANAGER_IDLE_MS - 2 * MIN))).ok).toBe(true); // 118 min: 59 min gap, still fine
+    // Last activity was at 118 min. 61 minutes of silence later (179 min) they are logged out.
+    const idle = await authenticate(store, token, later(118 * MIN + OWNER_MANAGER_IDLE_MS + MIN));
     expect(idle).toEqual({ ok: false, reason: "idle_timeout" });
-    expect(await authenticate(store, token, later(91 * MIN))).toEqual({ ok: false, reason: "no_session" }); // session deleted
+    expect(await authenticate(store, token, later(180 * MIN))).toEqual({ ok: false, reason: "no_session" }); // session deleted
   });
 
   it("the kitchen tablet has NO idle timeout, but still expires absolutely", async () => {

@@ -91,7 +91,7 @@ export function requiresTwoStep(role: Role): boolean {
   return role === "owner" || role === "manager";
 }
 
-/** Roles that are signed out after 30 minutes of inactivity (R9.2). Independent of the two-step setting. */
+/** Roles that are signed out after 1 hour (60 minutes) of inactivity (R9.2). Independent of the two-step setting. */
 export function hasIdleTimeout(role: Role): boolean {
   return role === "owner" || role === "manager";
 }

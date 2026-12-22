@@ -8,6 +8,11 @@ export const GOOGLE_MAPS_PROFILE_URL = "https://maps.app.goo.gl/yrm1bcoaVj7qEWE1
 
 const WIDGET_ID_RE = /^[a-zA-Z0-9_-]{8,100}$/;
 const FEATURABLE_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour per-instance (pages also ISR-cache for 24h)
+const lastGood = new Map<string, FeaturableReviewsData>();
+
+export function clearFeaturableFallback(): void {
+  lastGood.clear();
+}
 
 export type FeaturableReview = {
   id: string;
@@ -200,16 +205,20 @@ export async function getFeaturableReviews(
           },
         );
         if (!res.ok) {
-          console.warn("featurable reviews HTTP", res.status);
-          return null;
+          throw new Error(`Featurable HTTP ${res.status}`);
         }
         const json: unknown = await res.json();
-        return parseFeaturablePayload(json);
+        const parsed = parseFeaturablePayload(json);
+        if (!parsed) {
+          throw new Error("Featurable payload was empty or malformed");
+        }
+        lastGood.set(id, parsed);
+        return parsed;
       },
       FEATURABLE_CACHE_TTL_MS,
     );
   } catch (e) {
     console.warn("featurable reviews fetch failed", e instanceof Error ? e.message : e);
-    return null;
+    return lastGood.get(id) ?? null;
   }
 }

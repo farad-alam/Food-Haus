@@ -6,12 +6,47 @@ import { MAX_LINES, MAX_QUANTITY } from "./pricing";
 // `total`, `price` or `discount` a tampering client adds — is rejected, not
 // silently ignored, so an attempt to inject prices is visible in the logs.
 
-/** Normalises UK mobile numbers to +447XXXXXXXXX, or null if not a UK mobile. */
+/**
+ * Strips letters/invalid symbols and enforces exact UK mobile digit length
+ * caps while typing or pasting (`11` digits for `07...`, `12` after `+` for
+ * `+44...`, `14` for `0044...`).
+ */
+export function sanitiseUkPhoneInput(raw: string): string {
+  const hasPlus = raw.trimStart().startsWith("+");
+  const body = raw.replace(/[^\d\s]/g, "").replace(/\s+/g, " ").trimStart();
+  const digits = body.replace(/\s/g, "");
+  const maxDigits = hasPlus ? 12 : digits.startsWith("0044") ? 14 : 11;
+
+  let count = 0;
+  let out = hasPlus ? "+" : "";
+  for (const ch of body) {
+    if (ch >= "0" && ch <= "9") {
+      if (count >= maxDigits) break;
+      out += ch;
+      count++;
+    } else if (ch === " " && out.length > (hasPlus ? 1 : 0) && count < maxDigits) {
+      out += ch;
+    }
+  }
+  return out.trimEnd();
+}
+
+/**
+ * Normalises UK mobile numbers to +447XXXXXXXXX, or null if not a real, valid
+ * UK mobile number. Rejects letters/invalid symbols, wrong length, non-mobile
+ * prefixes (070 personal / 076 pager), and obvious repeated dummy digits.
+ */
 export function normaliseUkMobile(raw: string): string | null {
-  let s = raw.replace(/[\s().-]/g, "");
+  const trimmed = raw.trim();
+  if (!trimmed || /[^\d\s+().-]/.test(trimmed)) return null;
+  if (trimmed.indexOf("+") > 0 || trimmed.indexOf("+") !== trimmed.lastIndexOf("+")) return null;
+  let s = trimmed.replace(/[\s().-]/g, "");
   if (s.startsWith("0044")) s = `+${s.slice(2)}`;
   else if (s.startsWith("0")) s = `+44${s.slice(1)}`;
-  return /^\+447\d{9}$/.test(s) ? s : null;
+  if (!/^\+447[1-57-9]\d{8}$/.test(s)) return null;
+  // Reject repeated identical trailing digits (e.g. 07111111111, 07999999999).
+  if (/^\+447(\d)\1{8}$/.test(s)) return null;
+  return s;
 }
 
 const ukMobile = z

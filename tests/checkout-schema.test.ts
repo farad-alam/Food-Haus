@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkoutSchema, normaliseUkMobile } from "@/lib/checkout-schema";
+import { checkoutSchema, normaliseUkMobile, sanitiseUkPhoneInput } from "@/lib/checkout-schema";
 
 const valid = {
   idempotencyKey: "3f2b8c1e-5d4a-4e7b-9c1a-0b2d3e4f5a6b",
@@ -62,7 +62,33 @@ describe("normaliseUkMobile", () => {
     ["(07123) 456-789", "+447123456789"],
   ])("%s → %s", (input, out) => expect(normaliseUkMobile(input)).toBe(out));
 
-  it.each(["01582 123456", "0712345678", "071234567890", "+1 555 123 4567", "abc", ""])("rejects %j", (input) => {
+  it.each([
+    "01582 123456",
+    "0712345678",
+    "071234567890",
+    "07012 345678", // personal number prefix (not mobile)
+    "07612 345678", // pager prefix (not mobile)
+    "07111111111", // repeated dummy digits
+    "07999999999",
+    "07123abc789",
+    "+44 7123 456789 ext 1",
+    "07+123456789",
+    "++447123456789",
+    "+1 555 123 4567",
+    "abc",
+    "",
+  ])("rejects %j", (input) => {
     expect(normaliseUkMobile(input)).toBeNull();
+  });
+});
+
+describe("sanitiseUkPhoneInput", () => {
+  it("strips letters/symbols and caps digits by UK prefix", () => {
+    expect(sanitiseUkPhoneInput("07123abc456789!!")).toBe("07123456789");
+    expect(sanitiseUkPhoneInput("0712345678912345")).toBe("07123456789"); // 11 digits max for 07...
+    expect(sanitiseUkPhoneInput("+44 7123 456789 99")).toBe("+44 7123 456789"); // 12 digits max after +
+    expect(sanitiseUkPhoneInput("0044 7123 456789 99")).toBe("0044 7123 456789"); // 14 digits max for 0044...
+    expect(sanitiseUkPhoneInput("abc+44-7123")).toBe("447123"); // + only allowed at the very start
+    expect(sanitiseUkPhoneInput("  +44  7123   456789")).toBe("+44 7123 456789");
   });
 });
