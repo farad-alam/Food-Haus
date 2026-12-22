@@ -11,7 +11,8 @@ import { FoodPicture, HOME_DEFAULTS } from "@/components/home-photos";
 import { HomeOfferCards, OfferBadge } from "@/components/live-offers";
 import { PostcodeCheck } from "@/components/postcode-check";
 import { HeroStatus } from "@/components/shop-status";
-import { ReviewsBlock } from "@/components/reviews";
+import { ReviewsBadge, ReviewsBlock } from "@/components/reviews";
+import { GOOGLE_MAPS_PROFILE_URL } from "@/lib/featurable-reviews";
 import { getHomeImages } from "@/lib/home-images";
 import { getMenu } from "@/lib/menu";
 import { resolveMenuItemImage } from "@/lib/menu-photos";
@@ -86,7 +87,7 @@ export default async function Home() {
   const faqs: [string, string][] = [
     ["Do you deliver to my area?", zoneFacts.length > 0 ? `We deliver to ${zoneFacts.map((z) => z.district).join(", ")}. Use the postcode checker above, or enter your postcode at checkout and it tells you straight away.` : "Enter your postcode at checkout and it tells you straight away whether we deliver to you."],
     ["Is your food halal?", "Yes, our food is 100% halal."],
-    ["How do I order?", `Tap Order now, add your food to the basket and check out. No account needed. You can also call us on ${phoneDisplay(contact.phone)}.`],
+    ["How do I order?", `Tap View menu, add your food to the basket and check out. No account needed. You can also call us on ${phoneDisplay(contact.phone)}.`],
     ["How long does delivery take?", deliveryTime ? `Usually ${deliveryTime}, depending on your area. Busy evenings can take a little longer.` : "Your estimated time is shown at checkout. Busy evenings can take a little longer."],
     ["How can I pay?", "Card, bank or cash on delivery. You choose when you check out."],
     ["I have an allergy. What should I do?", `Please tell us about any allergy or intolerance before you order. Call ${phoneDisplay(contact.phone)} and we will talk you through the menu, and see our allergen information page.`],
@@ -130,7 +131,7 @@ export default async function Home() {
           className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-28 bg-gradient-to-t from-ink via-ink/60 to-transparent backdrop-blur-[6px] [mask-image:linear-gradient(to_top,black_45%,transparent)] sm:h-36"
         />
 
-        <div className="relative mx-auto w-full max-w-6xl px-4 pb-10 pt-10 sm:py-16 lg:py-20">
+        <div className="relative mx-auto w-full max-w-6xl px-4 pb-14 pt-10 sm:py-16 lg:py-20">
           <div className="max-w-xl">
             <p className="inline-flex items-center rounded-full border border-amber/40 bg-ink/70 px-3.5 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-amber backdrop-blur-sm">
               100% Halal · Luton
@@ -167,13 +168,13 @@ export default async function Home() {
               Freshly cooked and delivered, or ready to collect from {contact.street}. Order direct from the shop.
             </p>
 
-            <div className="mt-7 flex flex-wrap items-center gap-3.5">
+            <div className="mt-7 grid max-w-md grid-cols-2 gap-2.5 sm:flex sm:max-w-none sm:flex-wrap sm:items-center sm:gap-3.5">
               <Link
                 href="/menu"
                 prefetch={true}
-                className="btn btn-primary !min-h-[48px] !rounded-full !px-6 !py-3 text-base shadow-[0_10px_28px_rgba(244,123,32,0.35)]"
+                className="btn btn-primary !min-h-[48px] !rounded-full !px-4 !py-3 text-sm shadow-[0_10px_28px_rgba(244,123,32,0.35)] sm:!px-6 sm:text-base"
               >
-                <span>Order now</span>
+                <span className="whitespace-nowrap">View menu</span>
                 {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized 256x186 transparent WebP icon */}
                 <img
                   src="/images/inline-burger.webp"
@@ -182,22 +183,37 @@ export default async function Home() {
                   height={186}
                   loading="eager"
                   decoding="async"
-                  className="h-5 w-auto"
+                  className="h-4 w-auto shrink-0 sm:h-5"
                 />
               </Link>
               <a
-                href="#categories"
-                className="btn btn-ghost !min-h-[48px] !rounded-full !border-white/25 bg-black/45 !px-6 !py-3 text-base text-white backdrop-blur-md hover:!border-brand hover:bg-white/10"
+                href={GOOGLE_MAPS_PROFILE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-event="click_directions"
+                className="btn btn-ghost !min-h-[48px] !rounded-full !border-white/25 bg-black/45 !px-3.5 !py-3 text-sm text-white backdrop-blur-md hover:!border-brand hover:bg-white/10 sm:!px-6 sm:text-base"
               >
-                View menu
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-amber sm:h-[18px] sm:w-[18px]"
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M9.69 18.933l.003.001C9.89 19.02 10 19 10 19s.11.02.308-.066l.002-.001.006-.003.018-.008a5.741 5.741 0 00.281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 103 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 002.273 1.765 11.842 11.842 0 00.976.544l.062.029.018.008.006.003zM10 11.25a2.25 2.25 0 100-4.5 2.25 2.25 0 000 4.5z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                <span className="whitespace-nowrap">Get directions</span>
               </a>
             </div>
 
-            <ul className="mt-8 inline-flex flex-wrap gap-x-5 gap-y-2 rounded-2xl border border-white/15 bg-black/55 px-4 py-3 text-sm text-white/90 backdrop-blur-md sm:mt-10">
-              <li className="flex items-center gap-2"><MiniIcon kind="scooter" className="h-5 w-5 text-amber" /> Delivery &amp; collection</li>
-              <li className="flex items-center gap-2"><MiniIcon kind="pay" className="h-5 w-5 text-amber" /> Card or cash</li>
-              <li className="flex items-center gap-2"><MiniIcon kind="menu" className="h-5 w-5 text-amber" /> No account needed</li>
-            </ul>
+            <div className="mt-5 empty:hidden sm:mt-6">
+              <Suspense fallback={null}>
+                <ReviewsBadge variant="hero" />
+              </Suspense>
+            </div>
           </div>
         </div>
         <Suspense fallback={null}>

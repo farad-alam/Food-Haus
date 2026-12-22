@@ -181,9 +181,26 @@ export async function ReviewsBlock() {
 }
 
 /** A small rating badge: the menu page. */
-export async function ReviewsBadge() {
+export async function ReviewsBadge({ variant = "default" }: { variant?: "default" | "hero" } = {}) {
   const featurable = await getFeaturableReviews();
   if (featurable) {
+    if (variant === "hero") {
+      return (
+        <a
+          href="#reviews"
+          className="inline-flex min-h-[40px] max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/55 px-3.5 py-1.5 text-xs font-bold text-white no-underline backdrop-blur-md transition hover:border-amber/60 hover:bg-black/70 sm:min-h-[42px] sm:px-4 sm:text-sm"
+        >
+          <GoogleMark className="h-4 w-4 shrink-0" />
+          <Stars rating={featurable.averageRating} size="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+          <span className="font-extrabold text-white">{featurable.averageRating.toFixed(1)}</span>
+          <span className="truncate text-neutral-300">
+            ({featurable.totalReviewCount} Google reviews)
+          </span>
+          <span aria-hidden="true" className="shrink-0 text-amber">→</span>
+        </a>
+      );
+    }
+
     return (
       <Link
         href="/#reviews"
