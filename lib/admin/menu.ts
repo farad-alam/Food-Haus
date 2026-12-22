@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { category, item, offer, option, optionGroup } from "@/db/schema";
+import { category, item, offer, option, optionGroup, settings } from "@/db/schema";
 import type { Db } from "@/lib/db/client";
 import { normaliseEntry } from "@/lib/allergens";
+import { parseHomeImages } from "@/lib/home-images";
 import { getPhotoCloudName } from "@/lib/photos";
 import { slugify } from "@/lib/menu-model";
 import { auditInsert, type Actor } from "./audit";
@@ -40,17 +41,25 @@ export type AdminOptionGroup = {
   maxPicks: number;
   options: { id: number; name: string; priceChange: number; allergens: string[] | null; allergensEnteredAt: string | null }[];
 };
-export type MenuAdminView = { categories: AdminCategory[]; items: AdminItem[]; optionGroups: AdminOptionGroup[]; photoCloud: string | null };
+export type MenuAdminView = {
+  categories: AdminCategory[];
+  items: AdminItem[];
+  optionGroups: AdminOptionGroup[];
+  photoCloud: string | null;
+  categoryImages: Record<string, string>;
+};
 
 export async function loadMenuAdmin(db: Db): Promise<MenuAdminView> {
-  const [cats, items, groups, opts] = await db.batch([
+  const [cats, items, groups, opts, homeRows] = await db.batch([
     db.select().from(category).orderBy(asc(category.sortOrder), asc(category.id)),
     db.select().from(item).orderBy(asc(item.sortOrder), asc(item.id)),
     db.select().from(optionGroup),
     db.select().from(option).orderBy(asc(option.sortOrder), asc(option.id)),
+    db.select({ h: settings.homeImages }).from(settings).where(eq(settings.id, 1)).limit(1),
   ]);
   return {
     photoCloud: getPhotoCloudName(), // the Cloudinary cloud name, for building image URLs in the editor (public by design)
+    categoryImages: parseHomeImages(homeRows[0]?.h).categories,
     categories: cats.map((c) => ({ id: c.id, name: c.name, slug: c.slug, sortOrder: c.sortOrder, visible: c.visible })),
     items: items.map((i) => ({ id: i.id, categoryId: i.categoryId, name: i.name, slug: i.slug, description: i.description, price: i.price, allergens: normaliseEntry(i.allergens, i.allergensEnteredAt), allergensEnteredAt: i.allergensEnteredAt?.toISOString() ?? null, photo: i.photo, photoAlt: i.photoAlt, dietaryTags: i.dietaryTags, soldOut: i.soldOut, visible: i.visible, sortOrder: i.sortOrder })),
     // The public menu model supports ONE category-level group per category.
@@ -86,14 +95,14 @@ async function nameTaken(db: Db, name: string, exceptId?: number): Promise<boole
   return rows.some((r) => r.id !== exceptId);
 }
 
-export async function createCategory(db: Db, a: Actor, c: { name: string; visible?: boolean }): Promise<Result<{ id: number }>> {
+export async function createCategory(db: Db, a: Actor, c: { name: string; visible?: boolean }): Promise<Result<{ id: number; slug: string }>> {
   if (await nameTaken(db, c.name)) return { ok: false, code: "DUPLICATE", message: "A category with that name already exists." };
   const slug = await freeSlug(db, category, slugify(c.name));
   const [{ max }] = await db.select({ max: sql<number>`coalesce(max(${category.sortOrder}), 0)::int` }).from(category);
   try {
     const [row] = await db.insert(category).values({ name: c.name, slug, sortOrder: max + 1, visible: c.visible ?? true }).returning({ id: category.id });
     await auditInsert(db, a, "menu.category.create", `category:${row.id}`, null, { name: c.name, slug });
-    return { ok: true, id: row.id };
+    return { ok: true, id: row.id, slug };
   } catch (e) {
     if (isUnique(e)) return { ok: false, code: "DUPLICATE", message: "A category with that name already exists." };
     throw e;

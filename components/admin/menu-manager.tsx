@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ALLERGENS, DIETARY_TAGS } from "@/lib/menu-constants";
 import { resolveMenuItemImage } from "@/lib/menu-photos";
-import { isLocalPhotoId } from "@/lib/photos/keys";
+import { isLocalPhotoId, localPhotoUrl, photoUrl } from "@/lib/photos/keys";
 import { MAX_ALT_LENGTH, MAX_UPLOAD_BYTES, MIN_SOURCE } from "@/lib/photos/types";
 import { formatPenceExact, parsePounds, penceToInput } from "@/lib/money";
 import type { AdminCategory, AdminItem, AdminOptionGroup, MenuAdminView } from "@/lib/admin/menu";
@@ -108,7 +108,17 @@ export function MenuManager() {
         }
       />
 
-      {showAddCat && <AddCategory onAdded={() => { setShowAddCat(false); reload(); }} onCancel={() => setShowAddCat(false)} />}
+      {showAddCat && (
+        <AddCategory
+          cloud={view.photoCloud}
+          onCreated={reload}
+          onAdded={() => {
+            setShowAddCat(false);
+            reload();
+          }}
+          onCancel={() => setShowAddCat(false)}
+        />
+      )}
 
       {/* Search + filter toolbar */}
       <div className="space-y-3 rounded-2xl border border-line bg-surface p-3.5 sm:p-4">
@@ -174,42 +184,235 @@ export function MenuManager() {
   );
 }
 
-function AddCategory({ onAdded, onCancel }: { onAdded: () => void; onCancel: () => void }) {
+function resolveCategoryPhoto(image: string | undefined | null, cloud: string | null): string {
+  if (!image) return "";
+  if (isLocalPhotoId(image)) return localPhotoUrl(image);
+  return cloud ? photoUrl(cloud, image, 400) : "";
+}
+
+function AddCategory({
+  cloud,
+  onAdded,
+  onCreated,
+  onCancel,
+}: {
+  cloud: string | null;
+  onAdded: () => void;
+  onCreated: () => void;
+  onCancel: () => void;
+}) {
   const [name, setName] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [createdSlug, setCreatedSlug] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  function pickPhoto(file: File) {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setMsg(`That file is too big. Photos can be up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`);
+      return;
+    }
+    setMsg("");
+    setPhotoFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+  }
+
+  function clearPhoto() {
+    setPhotoFile(null);
+    setPreviewUrl(null);
+  }
 
   async function add() {
     setBusy(true);
     setMsg("");
-    const o = await api("POST", "/api/admin/menu/categories", { name });
+    let slug = createdSlug ?? "";
+    if (!slug) {
+      const o = await api("POST", "/api/admin/menu/categories", { name });
+      if (!o.ok) {
+        setBusy(false);
+        setMsg(failMessage(o));
+        return;
+      }
+      slug = (o.data as { slug?: string }).slug ?? "";
+    }
+    if (photoFile && slug) {
+      try {
+        const payload = cloud ? photoFile : await prepareLocalPhoto(photoFile, 600, 600).catch(() => photoFile);
+        const form = new FormData();
+        form.set("file", payload);
+        form.set("slot", "category");
+        form.set("slug", slug);
+        const res = await fetch("/api/admin/settings/home-images", { method: "POST", body: form });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || out.ok === false) {
+          setCreatedSlug(slug);
+          onCreated();
+          const reason = res.status === 401 ? "You have been signed out. Sign in again." : out.message || "That did not work. Please try again.";
+          setMsg(`Category added, but the photo could not be uploaded: ${reason}. Choose another photo to retry, or click Close.`);
+          setBusy(false);
+          return;
+        }
+      } catch {
+        setCreatedSlug(slug);
+        onCreated();
+        setMsg("Category added, but the photo could not be uploaded: No connection. Choose another photo to retry, or click Close.");
+        setBusy(false);
+        return;
+      }
+    }
     setBusy(false);
-    if (o.ok) {
-      setName("");
-      onAdded();
-    } else setMsg(failMessage(o));
+    setName("");
+    clearPhoto();
+    setCreatedSlug(null);
+    onAdded();
   }
 
   return (
-    <div className="rounded-2xl border border-brand/50 bg-surface p-4">
+    <div className="space-y-3 rounded-2xl border border-brand/50 bg-surface p-4">
       <h2 className="font-bold">New category</h2>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
           aria-label="New category name"
           className={`${field} min-w-[200px] flex-1`}
           value={name}
           maxLength={60}
+          disabled={createdSlug !== null}
           placeholder="e.g. Desserts, Milkshakes"
           onChange={(e) => setName(e.target.value)}
         />
-        <button type="button" className="btn btn-primary !min-h-[46px] !rounded-xl" disabled={busy || !name.trim()} onClick={add}>
-          {busy ? "Adding…" : "Add category"}
+        <button type="button" className="btn btn-primary !min-h-[46px] !rounded-xl" disabled={busy || (!createdSlug && !name.trim())} onClick={add}>
+          {busy ? (createdSlug ? "Uploading…" : "Adding…") : createdSlug ? "Retry photo upload" : "Add category"}
         </button>
         <button type="button" className="btn btn-ghost !min-h-[46px] !rounded-xl" onClick={onCancel}>
-          Cancel
+          {createdSlug ? "Close" : "Cancel"}
         </button>
       </div>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-ink/50 p-3">
+        {previewUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- local object URL preview
+          <img src={previewUrl} alt="" width={64} height={64} className="h-16 w-16 shrink-0 rounded-full object-cover ring-1 ring-line" />
+        ) : (
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-medium text-muted">No img</div>
+        )}
+        <div className="min-w-[200px] flex-1 space-y-1.5">
+          <label className="block text-xs font-bold text-muted">
+            Category photo (optional · JPEG, PNG or WebP{cloud ? `, min ${MIN_SOURCE.width}×${MIN_SOURCE.height}` : ""})
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={busy}
+              className="mt-1 block min-h-[38px] w-full text-xs text-text"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) pickPhoto(f);
+              }}
+            />
+          </label>
+          {photoFile && (
+            <button type="button" className={btn} disabled={busy} onClick={clearPhoto}>
+              Remove
+            </button>
+          )}
+        </div>
+      </div>
       <Msg text={msg} />
+    </div>
+  );
+}
+
+function CategoryPhotoFields({
+  slug,
+  name,
+  image,
+  cloud,
+  onChanged,
+}: {
+  slug: string;
+  name: string;
+  image: string | null;
+  cloud: string | null;
+  onChanged: () => void;
+}) {
+  const [msg, setMsg] = useState<{ text: string; good?: boolean }>({ text: "" });
+  const [busy, setBusy] = useState(false);
+  const preview = resolveCategoryPhoto(image, cloud);
+
+  async function upload(file: File) {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setMsg({ text: `That file is too big. Photos can be up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.` });
+      return;
+    }
+    setBusy(true);
+    setMsg({ text: "Uploading…", good: true });
+    try {
+      const payload = cloud ? file : await prepareLocalPhoto(file, 600, 600).catch(() => file);
+      const form = new FormData();
+      form.set("file", payload);
+      form.set("slot", "category");
+      form.set("slug", slug);
+      const res = await fetch("/api/admin/settings/home-images", { method: "POST", body: form });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok && out.ok !== false) {
+        setMsg({ text: "Photo saved.", good: true });
+        onChanged();
+      } else {
+        setMsg({ text: res.status === 401 ? "You have been signed out. Sign in again." : out.message || "That did not work. Please try again." });
+      }
+    } catch {
+      setMsg({ text: "No connection. The photo was not saved." });
+    }
+    setBusy(false);
+  }
+
+  async function remove() {
+    if (!window.confirm(`Remove the custom photo for “${name}”?`)) return;
+    setBusy(true);
+    const o = await api("DELETE", "/api/admin/settings/home-images", { slot: "category", slug });
+    setMsg(o.ok ? { text: "Custom photo removed.", good: true } : { text: failMessage(o) });
+    if (o.ok) onChanged();
+    setBusy(false);
+  }
+
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-ink/50 p-3">
+      <div className="flex flex-wrap items-center gap-3">
+        {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element -- pre-sized circular category preview
+          <img src={preview} alt="" width={64} height={64} className="h-16 w-16 shrink-0 rounded-full object-cover ring-1 ring-line" />
+        ) : (
+          <span className="rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-muted">Using built-in photo</span>
+        )}
+        <div className="min-w-[200px] flex-1 space-y-2">
+          <label className="block text-xs font-bold text-muted">
+            {preview ? "Replace category photo" : "Upload category photo"} (JPEG, PNG or WebP{cloud ? `, min ${MIN_SOURCE.width}×${MIN_SOURCE.height}` : ""})
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={busy}
+              className="mt-1 block min-h-[38px] w-full text-xs text-text"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void upload(f);
+              }}
+            />
+          </label>
+          {image && (
+            <button type="button" className={btn} disabled={busy} onClick={remove}>
+              Remove custom photo
+            </button>
+          )}
+        </div>
+      </div>
+      <Msg text={msg.text} good={msg.good} />
     </div>
   );
 }
@@ -236,9 +439,12 @@ function CategoryBlock({
   const group = view.optionGroups.find((g) => g.categoryId === cat.id) ?? null;
   const [collapsed, setCollapsed] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [editingPhoto, setEditingPhoto] = useState(false);
   const [name, setName] = useState(cat.name);
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState("");
+  const catPhoto = view.categoryImages?.[cat.slug];
+  const catPreview = resolveCategoryPhoto(catPhoto, view.photoCloud);
 
   if (filtering && shown.length === 0) return null;
 
@@ -288,6 +494,10 @@ function CategoryBlock({
             aria-expanded={!collapsed}
           >
             <span className="text-sm text-muted" aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
+            {catPreview && (
+              // eslint-disable-next-line @next/next/no-img-element -- pre-sized circular category thumbnail
+              <img src={catPreview} alt="" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-line" />
+            )}
             <h2 id={`cat-${cat.id}`} className="font-display text-2xl sm:text-3xl">
               {cat.name}
             </h2>
@@ -304,18 +514,36 @@ function CategoryBlock({
             <button type="button" className={btn} aria-label={`Move ${cat.name} up`} onClick={() => move(-1)} disabled={index === 0}>▲</button>
             <button type="button" className={btn} aria-label={`Move ${cat.name} down`} onClick={() => move(1)} disabled={index === view.categories.length - 1}>▼</button>
             <button type="button" className={btn} onClick={() => setRenaming(true)}>Rename</button>
+            <button
+              type="button"
+              className={editingPhoto ? "btn btn-primary !min-h-[40px] !rounded-xl !px-3 !py-1.5 text-xs font-bold" : btn}
+              aria-expanded={editingPhoto}
+              onClick={() => setEditingPhoto((v) => !v)}
+            >
+              Photo
+            </button>
             <button type="button" className={btn} onClick={() => save({ visible: !cat.visible })}>{cat.visible ? "Hide" : "Show"}</button>
             <button type="button" className={btn} onClick={remove}>Delete</button>
           </div>
         )}
       </div>
+      {editingPhoto && (
+        <CategoryPhotoFields slug={cat.slug} name={cat.name} image={catPhoto ?? null} cloud={view.photoCloud} onChanged={reload} />
+      )}
       <Msg text={msg} />
 
       {!collapsed && (
         <>
           {adding && (
             <div className="mt-3">
-              <ItemEditor categories={view.categories} initial={{ categoryId: cat.id }} onDone={() => { setAdding(false); reload(); }} onCancel={() => setAdding(false)} />
+              <ItemEditor
+                categories={view.categories}
+                initial={{ categoryId: cat.id }}
+                cloud={view.photoCloud}
+                onPhotoChanged={reload}
+                onDone={() => { setAdding(false); reload(); }}
+                onCancel={() => setAdding(false)}
+              />
             </div>
           )}
 
@@ -472,10 +700,35 @@ function ItemEditor({
     soldOut: item?.soldOut ?? false,
     visible: item?.visible ?? true,
   });
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [pendingAlt, setPendingAlt] = useState("");
+  const [pendingPreview, setPendingPreview] = useState<string | null>(null);
+  const [createdId, setCreatedId] = useState<number | null>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const toggle = (list: string[], k: string) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingPreview) URL.revokeObjectURL(pendingPreview);
+    };
+  }, [pendingPreview]);
+
+  function pickPendingPhoto(file: File) {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setMsg(`That file is too big. Photos can be up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`);
+      return;
+    }
+    setMsg("");
+    setPendingPhoto(file);
+    setPendingPreview(URL.createObjectURL(file));
+  }
+
+  function clearPendingPhoto() {
+    setPendingPhoto(null);
+    setPendingPreview(null);
+  }
 
   async function save() {
     const price = parsePounds(d.price);
@@ -493,10 +746,46 @@ function ItemEditor({
     };
     setBusy(true);
     setMsg("");
-    const o = item ? await api("PUT", `/api/admin/menu/items/${item.id}`, body) : await api("POST", "/api/admin/menu/items", body);
+    const existingId = item?.id ?? createdId;
+    const o =
+      existingId !== null
+        ? await api("PUT", `/api/admin/menu/items/${existingId}`, body)
+        : await api("POST", "/api/admin/menu/items", body);
+    if (!o.ok) {
+      setBusy(false);
+      setMsg(failMessage(o));
+      return;
+    }
+    if (!item && pendingPhoto) {
+      const targetId = existingId ?? Number((o.data as { id?: number }).id);
+      if (Number.isInteger(targetId) && targetId > 0) {
+        try {
+          const payload = cloud ? pendingPhoto : await prepareLocalPhoto(pendingPhoto).catch(() => pendingPhoto);
+          const form = new FormData();
+          form.append("file", payload);
+          form.append("alt", pendingAlt);
+          const url = cloud ? `/api/admin/menu/items/${targetId}/photo` : `/api/admin/menu/items/${targetId}/local-photo`;
+          const res = await fetch(url, { method: "POST", body: form });
+          const out = await res.json().catch(() => ({}));
+          if (!res.ok || out.ok === false) {
+            setCreatedId(targetId);
+            onPhotoChanged?.();
+            const reason = res.status === 401 ? "You have been signed out. Sign in again." : out.message || "That did not work. Please try again.";
+            setMsg(`Item saved, but the photo could not be uploaded: ${reason}. Choose another photo and click Save to retry, or click Cancel.`);
+            setBusy(false);
+            return;
+          }
+        } catch {
+          setCreatedId(targetId);
+          onPhotoChanged?.();
+          setMsg("Item saved, but the photo could not be uploaded: No connection. Choose another photo and click Save to retry, or click Cancel.");
+          setBusy(false);
+          return;
+        }
+      }
+    }
     setBusy(false);
-    if (o.ok) onDone();
-    else setMsg(failMessage(o));
+    onDone();
   }
   async function remove() {
     if (!item || !window.confirm(`Delete “${item.name}”? Past orders keep their own record. This cannot be undone. (To just take it off the menu, use Hide.)`)) return;
@@ -533,7 +822,48 @@ function ItemEditor({
       {item ? (
         <PhotoFields key={`${item.id}-${item.photo ?? ""}-${item.photoAlt ?? ""}`} item={item} cloud={cloud} onChanged={() => onPhotoChanged?.()} />
       ) : (
-        <p className="text-sm text-muted">Save the item first, then you can upload a photo.</p>
+        <fieldset className="rounded-xl border border-line bg-surface p-3">
+          <legend className="px-1 text-sm font-bold">Item Photo</legend>
+          <div className="flex flex-wrap items-start gap-4">
+            {pendingPreview ? (
+              // eslint-disable-next-line @next/next/no-img-element -- local object URL preview
+              <img src={pendingPreview} alt={pendingAlt || d.name || "Item preview"} width={180} height={135} className="aspect-[4/3] w-40 shrink-0 rounded-xl object-cover" />
+            ) : (
+              <p className="text-sm text-muted">No photo selected yet.</p>
+            )}
+            <div className="min-w-[200px] flex-1 space-y-2.5">
+              <label className="block text-xs font-bold text-muted">
+                {pendingPreview ? "Choose a different photo" : "Add a photo"} (optional · JPEG, PNG or WebP{cloud ? `, min ${MIN_SOURCE.width}×${MIN_SOURCE.height}` : ""})
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={busy}
+                  className="mt-1 block min-h-[42px] w-full text-sm text-text"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) pickPendingPhoto(f);
+                  }}
+                />
+              </label>
+              <label className="block text-xs font-bold text-muted">
+                Photo alt description (optional)
+                <input
+                  className={`${field} mt-1 block w-full font-normal`}
+                  value={pendingAlt}
+                  maxLength={MAX_ALT_LENGTH}
+                  placeholder="Double smash burger with melted cheese on a toasted bun"
+                  onChange={(e) => setPendingAlt(e.target.value)}
+                />
+              </label>
+              {pendingPhoto && (
+                <button type="button" className={btn} disabled={busy} onClick={clearPendingPhoto}>
+                  Clear selected photo
+                </button>
+              )}
+            </div>
+          </div>
+        </fieldset>
       )}
 
       <AllergenFields id={id} confirmed={d.confirmed} selected={d.allergens} subject="this item" onChange={(p) => set(p)} />
@@ -560,7 +890,7 @@ function ItemEditor({
 
       <div className="flex flex-wrap gap-2 pt-1">
         <button type="button" className="btn btn-primary !min-h-[46px] !rounded-xl" disabled={busy} onClick={save}>
-          {busy ? "Saving…" : item ? "Save changes" : "Add item"}
+          {busy ? "Saving…" : item || createdId !== null ? "Save changes" : "Add item"}
         </button>
         <button type="button" className="btn btn-ghost !min-h-[46px] !rounded-xl" onClick={onCancel}>Cancel</button>
         {item && <button type="button" className="btn btn-ghost !min-h-[46px] !rounded-xl text-red-300 hover:border-red-400" onClick={remove}>Delete item</button>}
@@ -731,13 +1061,11 @@ function AllergenFields({
   );
 }
 
-/** Resize and center-crop a photo to 480x360 WebP in-browser for built-in DB storage when Cloudinary is not configured. */
-async function prepareLocalPhoto(file: File): Promise<File> {
+/** Resize and center-crop a photo to WebP in-browser for built-in DB storage when Cloudinary is not configured. */
+async function prepareLocalPhoto(file: File, targetW = 800, targetH = 600): Promise<File> {
   if (typeof document === "undefined") return file;
   const bitmap = await createImageBitmap(file);
   try {
-    const targetW = 800;
-    const targetH = 600;
     const targetRatio = targetW / targetH;
     const srcRatio = bitmap.width / bitmap.height;
     let sx = 0;
