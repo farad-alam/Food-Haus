@@ -54,12 +54,12 @@
     },
     {
       "category": "Burgers", "name": "Sunset Burger", "price": 899, "sort_order": 3,
-      "description": "Sunset Burger, featuring premium smashes juicy 2x beef patty. This creation is topped with American cheese, lettuces, tomato slices, halloumi cheese for a rich, salty and Sweety bite and spicy chilli jam.",
+      "description": "Sunset Burger, featuring two premium smashed juicy beef patties. Topped with American cheese, crisp lettuce, tomato slices, halloumi cheese for a rich, savoury-sweet bite and spicy chilli jam.",
       "allergens": null, "dietary_tags": [], "sold_out": false, "visible": true
     },
     {
       "category": "Burgers", "name": "Bane Beef Burger", "price": 999, "sort_order": 4,
-      "description": "Comes with 2x smash beef patty topped with melted American cheese, lettuce tomato, grilled onions, turkey rashes and our home made signature sauce.",
+      "description": "Comes with 2x smashed beef patties topped with melted American cheese, lettuce, tomato, grilled onions, turkey rashers and our homemade signature sauce.",
       "allergens": null, "dietary_tags": [], "sold_out": false, "visible": true
     },
     {
@@ -84,12 +84,12 @@
     },
     {
       "category": "Burgers", "name": "The BullStack", "price": 1199, "sort_order": 9,
-      "description": "Passionately prepared with 3 smashed beef patties topped with melted american cheese, lettuce, tomatoes, onion chutny, gherkins, Turkey rasher and our special home made sauce.",
+      "description": "Passionately prepared with 3 smashed beef patties topped with melted American cheese, lettuce, tomatoes, onion chutney, gherkins, turkey rasher and our special homemade sauce.",
       "allergens": null, "dietary_tags": [], "sold_out": false, "visible": true
     },
     {
       "category": "Burgers", "name": "FoodHaus Special Burger", "price": 1199, "sort_order": 10,
-      "description": "Comes with Fried Chicken breast sandwiched between 2 smashed beef pattied, top with melted american cheese, house salad and our home made signature sauce.",
+      "description": "Comes with fried chicken breast sandwiched between 2 smashed beef patties, topped with melted American cheese, house salad and our homemade signature sauce.",
       "allergens": null, "dietary_tags": [], "sold_out": false, "visible": true
     },
 
@@ -230,7 +230,7 @@
     },
     {
       "category": "Sides", "name": "Chili & Cheese Nuggets", "price": 399, "sort_order": 5,
-      "description": "5 pcs Chili & Cheese Nuggets. Crispy golden nuggets filled with a rich blend of melted cheese and spicy chili peppers, delivering the perfect balance of crunch, creaminess, and [unclear] in every bite.",
+      "description": "5 pcs Chili & Cheese Nuggets. Crispy golden nuggets filled with a rich blend of melted cheese and spicy chili peppers, delivering the perfect balance of crunch, creaminess, and heat in every bite.",
       "allergens": null, "dietary_tags": [], "sold_out": false, "visible": true
     },
     {

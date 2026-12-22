@@ -1,5 +1,6 @@
 import type { Contact } from "@/lib/contact-format";
 import { mapsLinkFor } from "@/lib/contact-format";
+import { GOOGLE_MAPS_PROFILE_URL } from "@/lib/featurable-reviews";
 import type { HoursRow } from "@/lib/hours";
 import type { Menu } from "@/lib/menu";
 import { resolveMenuItemImage } from "@/lib/menu-photos";
@@ -61,20 +62,34 @@ function buildMenuSchema(menu: Menu, photoCloud?: string | null) {
   };
 }
 
+// Verified Royal Mail / OS coordinates for 314-318 Selbourne Road, Luton LU4 8NU.
+const SHOP_GEO = { "@type": "GeoCoordinates", latitude: 51.8973, longitude: -0.4461 } as const;
+
 export function RestaurantJsonLd({
   menu,
   hours = [],
   contact,
   areas = [],
   photoCloud,
+  rating,
 }: {
   menu: Menu;
   hours?: HoursRow[];
   contact: Contact;
   areas?: string[];
   photoCloud?: string | null;
+  rating?: { averageRating: number; totalReviewCount: number } | null;
 }) {
   const spec = openingHoursSpec(hours);
+  const isLutonShop = contact.postcode.trim().toUpperCase().startsWith("LU4");
+  const hasValidRating =
+    rating &&
+    Number.isFinite(rating.averageRating) &&
+    rating.averageRating >= 1 &&
+    rating.averageRating <= 5 &&
+    Number.isInteger(rating.totalReviewCount) &&
+    rating.totalReviewCount > 0;
+
   const data = {
     "@context": "https://schema.org",
     "@type": "Restaurant",
@@ -90,7 +105,7 @@ export function RestaurantJsonLd({
     currenciesAccepted: shop.currency,
     acceptsReservations: false,
     servesCuisine: ["Burgers", "Fried chicken", "Halal"],
-    hasMap: mapsLinkFor(contact),
+    hasMap: isLutonShop ? GOOGLE_MAPS_PROFILE_URL : mapsLinkFor(contact),
     address: {
       "@type": "PostalAddress",
       streetAddress: contact.street,
@@ -98,6 +113,18 @@ export function RestaurantJsonLd({
       postalCode: contact.postcode,
       addressCountry: shop.country,
     },
+    ...(isLutonShop ? { geo: SHOP_GEO } : {}),
+    ...(hasValidRating
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(rating.averageRating.toFixed(1)),
+            reviewCount: rating.totalReviewCount,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
     ...(areas.length ? { areaServed: areas.map((d) => ({ "@type": "PostalAddress", postalCode: d, addressLocality: contact.locality, addressCountry: shop.country })) } : {}),
     ...(spec.length ? { openingHoursSpecification: spec } : {}),
     hasMenu: buildMenuSchema(menu, photoCloud),
@@ -106,7 +133,7 @@ export function RestaurantJsonLd({
       target: { "@type": "EntryPoint", urlTemplate: `${SITE_URL}/menu`, actionPlatform: ["http://schema.org/DesktopWebPlatform", "http://schema.org/MobileWebPlatform"] },
       deliveryMethod: ["http://purl.org/goodrelations/v1#DeliveryModeOwnFleet", "http://purl.org/goodrelations/v1#DeliveryModePickUp"],
     },
-    sameAs: [shop.tiktok],
+    sameAs: [shop.tiktok, GOOGLE_MAPS_PROFILE_URL],
   };
   return <JsonLd data={data} />;
 }

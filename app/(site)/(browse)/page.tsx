@@ -14,6 +14,7 @@ import { HeroStatus } from "@/components/shop-status";
 import { ReviewsBadge, ReviewsBlock } from "@/components/reviews";
 import { GOOGLE_MAPS_PROFILE_URL } from "@/lib/featurable-reviews";
 import { getHomeImages } from "@/lib/home-images";
+import { getFeaturableReviews } from "@/lib/featurable-reviews";
 import { getMenu } from "@/lib/menu";
 import { resolveMenuItemImage } from "@/lib/menu-photos";
 import { getSchedule } from "@/lib/schedule-public";
@@ -42,12 +43,13 @@ export const metadata: Metadata = pageMetadata({
 export const revalidate = 86400;
 
 export default async function Home() {
-  const [menu, contact, { hours }, home, zones] = await Promise.all([
+  const [menu, contact, { hours }, home, zones, reviews] = await Promise.all([
     getMenu(),
     getContact(),
     getSchedule(), // owner-entered opening hours: structured data and the hours block
     getHomeImages(),
     getLiveZones(),
+    getFeaturableReviews().catch(() => null),
   ]);
   const timetable = weekTimetable(hours);
   const photoCloud = getPhotoCloudName();
@@ -99,7 +101,14 @@ export default async function Home() {
 
   return (
     <main className="bg-ink">
-      <RestaurantJsonLd menu={menu} hours={hours} contact={contact} areas={zones.map((z) => z.district)} photoCloud={photoCloud} />
+      <RestaurantJsonLd
+        menu={menu}
+        hours={hours}
+        contact={contact}
+        areas={zones.map((z) => z.district)}
+        photoCloud={photoCloud}
+        rating={reviews ? { averageRating: reviews.averageRating, totalReviewCount: reviews.totalReviewCount } : null}
+      />
       <FaqJsonLd faqs={faqs} />
 
       <MobileHomeSearchBar />

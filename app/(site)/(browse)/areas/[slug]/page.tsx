@@ -6,9 +6,9 @@ import { AREA_COPY, areaIsIndexable, areaSlug, isAreaSlug } from "@/lib/areas";
 import { fullAddress, mapsLinkFor } from "@/lib/contact-format";
 import { getContact } from "@/lib/contact-public";
 import { getMenu } from "@/lib/menu";
+import { resolveMenuItemImage } from "@/lib/menu-photos";
 import { formatPence, formatPenceExact } from "@/lib/money";
 import { getPhotoCloudName } from "@/lib/photos";
-import { photoUrl } from "@/lib/photos/keys";
 import { getSchedule } from "@/lib/schedule-public";
 import { pageMetadata } from "@/lib/seo";
 import { weekTimetable } from "@/lib/shop-status";
@@ -78,16 +78,19 @@ export default async function AreaPage({ params }: Props) {
       <section aria-labelledby="pop-h">
         <h2 id="pop-h" className="font-display text-3xl">Popular items</h2>
         <ul className="mt-2 grid gap-3 sm:grid-cols-2">
-          {menu.popular.map((i) => (
-            <li key={i.id} className="flex items-start justify-between gap-3 rounded-2xl border border-line bg-surface p-3">
-              {photoCloud && i.photo && (
-                // eslint-disable-next-line @next/next/no-img-element -- already resized at upload; served from our own /media route
-                <img src={photoUrl(photoCloud, i.photo.key, 400)} alt={i.photo.alt} width={96} height={72} loading="lazy" decoding="async" className="h-[72px] w-24 shrink-0 rounded-lg bg-surface-2 object-cover" />
-              )}
-              <div className="min-w-0 grow"><p className="font-bold">{i.name}</p></div>
-              <span className="font-bold text-brand">{formatPence(i.price)}</span>
-            </li>
-          ))}
+          {menu.popular.map((i) => {
+            const img = resolveMenuItemImage(i, photoCloud);
+            return (
+              <li key={i.id} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3">
+                {img && (
+                  // eslint-disable-next-line @next/next/no-img-element -- pre-sized 4:3 WebP or Cloudinary image
+                  <img src={img.src} srcSet={img.srcSet} sizes="96px" alt={img.alt} width={96} height={72} loading="lazy" decoding="async" className="h-[72px] w-24 shrink-0 rounded-lg bg-surface-2 object-cover" />
+                )}
+                <div className="min-w-0 grow"><p className="font-bold">{i.name}</p></div>
+                <span className="font-bold text-brand">{formatPence(i.price)}</span>
+              </li>
+            );
+          })}
         </ul>
       </section>
       {timetable.length > 0 && (

@@ -22,7 +22,6 @@ export const metadata: Metadata = {
   },
   description:
     "Order halal smash burgers, wings, loaded fries and wraps direct from Food Haus in Luton (LU4). Delivery and collection, pay by card or cash.",
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     locale: "en_GB",
