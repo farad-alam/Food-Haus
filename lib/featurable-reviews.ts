@@ -28,6 +28,7 @@ export type FeaturableReviewsData = {
   averageRating: number;
   totalReviewCount: number;
   profileUrl: string;
+  writeReviewUrl: string;
   reviews: FeaturableReview[];
 };
 
@@ -176,12 +177,20 @@ export function parseFeaturablePayload(raw: unknown): FeaturableReviewsData | nu
   if (reviews.length === 0 && totalReviewCount === 0) return null;
 
   const profileUrl =
-    safeGoogleUrl(gbpSummary?.writeAReviewUri ?? widget.profileUrl ?? root.profileUrl) ?? GOOGLE_MAPS_PROFILE_URL;
+    safeGoogleUrl(widget.profileUrl ?? root.profileUrl) ?? GOOGLE_MAPS_PROFILE_URL;
+  const writeReviewUrl =
+    safeGoogleUrl(
+      gbpSummary?.writeAReviewUri ??
+        widget.writeAReviewUri ??
+        widget.writeReviewUrl ??
+        root.writeReviewUrl,
+    ) ?? profileUrl;
 
   return {
     averageRating,
     totalReviewCount,
     profileUrl,
+    writeReviewUrl,
     reviews,
   };
 }

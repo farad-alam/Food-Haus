@@ -2,7 +2,6 @@ import Link from "next/link";
 import { GoogleReviews } from "@/components/google-reviews";
 import {
   getFeaturableReviews,
-  GOOGLE_MAPS_PROFILE_URL,
   type FeaturableReview,
 } from "@/lib/featurable-reviews";
 import { getReviewsSource } from "@/lib/reviews";
@@ -100,7 +99,7 @@ export async function ReviewsBlock() {
           </div>
 
           <a
-            href={GOOGLE_MAPS_PROFILE_URL}
+            href={featurable.writeReviewUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-primary !min-h-[44px] !rounded-full !px-5 text-sm shadow-[0_8px_22px_rgba(244,123,32,0.28)]"

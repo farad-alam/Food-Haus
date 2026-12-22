@@ -35,6 +35,7 @@ describe("featurable-reviews parser", () => {
     expect(data!.averageRating).toBe(4.6);
     expect(data!.totalReviewCount).toBe(16);
     expect(data!.profileUrl).toBe(GOOGLE_MAPS_PROFILE_URL);
+    expect(data!.writeReviewUrl).toBe(GOOGLE_MAPS_PROFILE_URL);
     expect(data!.reviews).toHaveLength(2);
     expect(data!.reviews[0]).toMatchObject({
       id: "rev-1",
@@ -65,6 +66,7 @@ describe("featurable-reviews parser", () => {
     expect(data!.averageRating).toBe(4.5);
     expect(data!.totalReviewCount).toBe(2);
     expect(data!.profileUrl).toBe("https://www.google.com/maps/place/Food+Haus");
+    expect(data!.writeReviewUrl).toBe("https://www.google.com/maps/place/Food+Haus");
     expect(data!.reviews.map((r) => r.authorName)).toEqual(["Sam", "Tariq"]);
   });
 
@@ -76,7 +78,7 @@ describe("featurable-reviews parser", () => {
         gbpLocationSummary: {
           reviewsCount: 16,
           rating: 4.6,
-          writeAReviewUri: "https://www.google.com/maps/place/Food+Haus",
+          writeAReviewUri: "https://search.google.com/local/writereview?placeid=ChIJtest",
         },
         reviews: [
           {
@@ -95,7 +97,8 @@ describe("featurable-reviews parser", () => {
     expect(data).not.toBeNull();
     expect(data!.averageRating).toBe(4.6);
     expect(data!.totalReviewCount).toBe(16);
-    expect(data!.profileUrl).toBe("https://www.google.com/maps/place/Food+Haus");
+    expect(data!.profileUrl).toBe(GOOGLE_MAPS_PROFILE_URL);
+    expect(data!.writeReviewUrl).toBe("https://search.google.com/local/writereview?placeid=ChIJtest");
     expect(data!.reviews).toHaveLength(1);
     expect(data!.reviews[0]).toMatchObject({
       authorName: "John Richardson",
