@@ -1,7 +1,5 @@
 import type { MetadataRoute } from "next";
-import { readinessFromMenu } from "@/lib/allergen-readiness";
 import { LEGAL_APPROVED } from "@/lib/legal";
-import { getMenu } from "@/lib/menu";
 import { SITE_URL } from "@/lib/shop";
 import { areaIsIndexable, areaSlug } from "@/lib/areas";
 import { getLiveZones } from "@/lib/zones-public";
@@ -14,14 +12,6 @@ export const revalidate = 86400;
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const lastModified = new Date();
   // The unapproved privacy, cookie and terms drafts are noindex, so they stay out of the sitemap until approved.
-  // The allergen page is listed only when the wording is approved AND every item and option has its allergen data.
-  let ready = false;
-  try {
-    ready = readinessFromMenu(await getMenu()).ready;
-  } catch {
-    /* cannot tell: not listed */
-  }
-  const allergens = LEGAL_APPROVED && ready ? ["/allergens"] : [];
   const legal = LEGAL_APPROVED ? ["/privacy", "/cookies", "/terms"] : [];
   // Area pages join only once the SEO lead has added real local copy for that district (R11.6).
   let areas: string[] = [];
@@ -54,7 +44,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entry("/offers", "daily", 0.8),
     entry("/about", "monthly", 0.7),
     entry("/contact", "monthly", 0.7),
-    ...allergens.map((p) => entry(p, "weekly", 0.6)),
+    entry("/allergens", "monthly", 0.6),
     ...areas.map((p) => entry(p, "weekly", 0.8)),
     ...blog.map((p) => entry(p, "weekly", 0.7)),
     ...legal.map((p) => entry(p, "yearly", 0.3)),

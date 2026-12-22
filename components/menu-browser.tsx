@@ -30,11 +30,6 @@ export type BrowserMenuItem = {
   dietaryTags: string[];
   image: ResolvedItemImage | null;
   eager: boolean;
-  allergenLine: {
-    text: string;
-    ask: boolean;
-    known: boolean;
-  };
 };
 
 export type BrowserCategory = {
@@ -130,11 +125,9 @@ function SlidersIcon({ className = "h-4 w-4" }: { className?: string }) {
 
 export function MenuBrowser({
   categories,
-  phone,
   categoryOffers,
 }: {
   categories: BrowserCategory[];
-  phone: string;
   categoryOffers: Record<string, React.ReactNode>;
 }) {
   const [filters, setFilters] = useState<MenuFilterState>(DEFAULT_FILTER_STATE);
@@ -281,23 +274,14 @@ export function MenuBrowser({
             {item.description}
           </p>
         )}
-        <div className="mt-auto flex items-end justify-between gap-2 pt-1">
-          <p
-            className="min-w-0 text-[11px] leading-tight text-muted"
-            data-allergen-claim={item.allergenLine.known ? "entered" : "unknown"}
-          >
-            {item.allergenLine.text}
-            {item.allergenLine.ask && <> Call {phone}.</>}
-          </p>
-          <div className="shrink-0">
-            <AddToBasket
-              id={item.id}
-              name={item.name}
-              price={item.price}
-              soldOut={item.soldOut}
-              optionGroup={optionGroup}
-            />
-          </div>
+        <div className="mt-auto flex justify-end pt-1">
+          <AddToBasket
+            id={item.id}
+            name={item.name}
+            price={item.price}
+            soldOut={item.soldOut}
+            optionGroup={optionGroup}
+          />
         </div>
       </div>
     </li>

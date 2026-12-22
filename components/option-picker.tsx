@@ -3,7 +3,6 @@
 import { useId, useRef, useState } from "react";
 import { useBasket } from "@/components/basket";
 import { formatPenceExact } from "@/lib/money";
-import { optionClaim, optionText } from "@/lib/allergens";
 import { inGroupOrder, isSingleChoice, isValidSelection, optionNames, ruleText, toggleOption, unitPrice, type PickerGroup } from "@/lib/option-select";
 
 // "Make it a Meal" and extras (R6.2). Native <dialog> styled as a mobile-first bottom sheet.
@@ -119,10 +118,7 @@ export function AddWithOptions({
                         disabled={atMax}
                         onChange={() => setSelected(toggleOption(group, selected, o.id))}
                       />
-                      <span className="grow">
-                        <span className="block font-bold leading-snug">{o.name}</span>
-                        <span className="block text-[11px] text-muted">{optionText(optionClaim(o.allergens)).text}</span>
-                      </span>
+                      <span className="grow font-bold leading-snug">{o.name}</span>
                       <span className="whitespace-nowrap rounded-full bg-surface-2 px-2.5 py-1 text-xs font-extrabold text-brand">
                         {o.priceChange > 0 ? `+${formatPenceExact(o.priceChange)}` : "Free"}
                       </span>
