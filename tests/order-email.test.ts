@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONTACT } from "@/lib/contact";
-import { escapeHtml, renderCustomerEmail, renderShopEmail, type EmailOrder } from "@/lib/order-email";
+import { escapeHtml, renderCustomerEmail, renderRejectionEmail, renderShopEmail, type EmailOrder } from "@/lib/order-email";
 import { resendSender } from "@/lib/email";
 
 const o: EmailOrder = {
@@ -70,6 +70,67 @@ describe("shop alert email", () => {
     expect(paid.html).toContain("PAID online by card (£17.48)");
     expect(paid.text).toContain("Order type: Collection");
     expect(paid.text).not.toContain("Delivery location:");
+  });
+});
+
+describe("customer rejection email", () => {
+  it("reassures paid Stripe card customers with a 10-minute refund notice, order number, and phone", () => {
+    const m = renderRejectionEmail(
+      { ...o, name: "Sam", paymentMethod: "card", paymentStatus: "paid", rejectionReason: "Kitchen closing early" },
+      "https://foodhaus.test/",
+      DEFAULT_CONTACT,
+    );
+    expect(m.subject).toBe("Food Haus order 1042 could not be accepted");
+    for (const s of [
+      "Sorry Sam",
+      "Kitchen closing early",
+      "Don't worry about your online payment",
+      "10 minutes",
+      "£17.48",
+      "Order #1042",
+      "07438 795428",
+      "2 x Classic Burger",
+      "https://foodhaus.test/order/abcdefghijklmnopqrstuv",
+    ]) {
+      expect(m.text).toContain(s);
+      expect(m.html).toContain(s);
+    }
+    expect(m.html).toContain("tel:+447438795428");
+  });
+
+  it("tells cash customers no online payment was taken and omits the 10-minute refund promise", () => {
+    const m = renderRejectionEmail({ ...o, name: "Sam", rejectionReason: "Out of wings" }, "https://foodhaus.test", DEFAULT_CONTACT);
+    expect(m.text).toContain("Sorry Sam");
+    expect(m.text).toContain("No online payment was taken");
+    expect(m.text).not.toContain("10 minutes");
+    expect(m.text).toContain("07438 795428");
+    expect(m.text).toContain("Order #1042");
+    expect(m.html).toContain("No online payment was taken");
+    expect(m.html).not.toContain("10 minutes");
+  });
+
+  it("shows refunded wording for already-refunded card orders without promising 10 minutes", () => {
+    const m = renderRejectionEmail(
+      { ...o, name: "Sam", paymentMethod: "card", paymentStatus: "refunded", rejectionReason: "Stock ran out" },
+      "https://foodhaus.test",
+      DEFAULT_CONTACT,
+    );
+    expect(m.text).toContain("Your online payment of £17.48 has been refunded.");
+    expect(m.text).not.toContain("10 minutes");
+    expect(m.html).toContain("Your online payment has been refunded");
+    expect(m.html).not.toContain("10 minutes");
+  });
+
+  it("HTML-escapes malicious name and rejection reason", () => {
+    const m = renderRejectionEmail(
+      { ...o, rejectionReason: `<script>alert(2)</script><img src=x onerror=alert(3)>` },
+      "https://foodhaus.test",
+      DEFAULT_CONTACT,
+    );
+    expect(m.html).not.toContain("<script>");
+    expect(m.html).not.toContain("<img");
+    expect(m.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(m.html).toContain("&lt;script&gt;alert(2)&lt;/script&gt;");
   });
 });
 

@@ -56,8 +56,12 @@ async function OrderBody({ params }: { params: Promise<{ token: string }> }) {
 
   const line = statusLine(o);
   const contact = await getContact();
+  const phone = phoneDisplay(contact.phone);
   const tel = telHref(contact.phone);
   const isActive = ACTIVE_STATUSES.includes(o.status);
+  const isRejected = o.status === "rejected";
+  const isCardPaid = o.paymentMethod === "card" && o.paymentStatus === "paid";
+  const isCardRefunded = o.paymentMethod === "card" && o.paymentStatus === "refunded";
   const steps = progressSteps(o.type);
   const stepIdx = steps.findIndex((s) => s.key === o.status);
 
@@ -96,7 +100,56 @@ async function OrderBody({ params }: { params: Promise<{ token: string }> }) {
         </div>
 
         <h1 className={`mt-4 font-display text-3xl leading-tight sm:text-4xl ${toneText}`}>{line.headline}</h1>
-        {line.detail && <p className="mt-1.5 text-base text-text/90">{line.detail}</p>}
+        {line.detail && (
+          <p className="mt-1.5 text-base text-text/90">
+            {isRejected ? (
+              <>
+                <span className="font-bold text-text">Reason:</span> {line.detail}
+              </>
+            ) : (
+              line.detail
+            )}
+          </p>
+        )}
+        {isRejected &&
+          (isCardPaid ? (
+            <div className="mt-4 rounded-2xl border border-amber/40 bg-ink/80 p-4 text-sm leading-relaxed text-text">
+              <p className="font-extrabold text-amber">Don’t worry about your online payment</p>
+              <p className="mt-1 text-text/90">
+                You paid <strong>{formatPenceExact(o.total)}</strong> online by card. Your refund will be processed within{" "}
+                <strong>10 minutes</strong>.
+              </p>
+              <p className="mt-2 text-text/90">
+                If you haven’t received your refund after 10 minutes, please call us on{" "}
+                <a href={tel} className="font-extrabold text-brand underline underline-offset-2">
+                  {phone}
+                </a>{" "}
+                and quote <strong>Order #{o.number}</strong> so we can sort it out straight away.
+              </p>
+            </div>
+          ) : isCardRefunded ? (
+            <div className="mt-4 rounded-2xl border border-emerald-500/40 bg-ink/80 p-4 text-sm leading-relaxed text-text">
+              <p className="font-extrabold text-emerald-400">Your online payment has been refunded</p>
+              <p className="mt-1 text-text/90">
+                Your card payment of <strong>{formatPenceExact(o.total)}</strong> has been refunded. If you have any
+                questions, please call us on{" "}
+                <a href={tel} className="font-extrabold text-brand underline underline-offset-2">
+                  {phone}
+                </a>{" "}
+                and quote <strong>Order #{o.number}</strong>.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-4 rounded-2xl border border-white/15 bg-ink/70 p-4 text-sm leading-relaxed text-text/90">
+              <p>
+                No online payment was taken for this order. If you have any questions, please call us on{" "}
+                <a href={tel} className="font-extrabold text-brand underline underline-offset-2">
+                  {phone}
+                </a>{" "}
+                and quote <strong>Order #{o.number}</strong>.
+              </p>
+            </div>
+          ))}
         {isActive && <p className="mt-2 text-xs text-muted">This page refreshes automatically every 15 seconds.</p>}
 
         {/* Visual Progress Stepper for active/completed orders */}
@@ -181,7 +234,7 @@ async function OrderBody({ params }: { params: Promise<{ token: string }> }) {
 
       <div className="flex flex-wrap gap-3">
         <a href={tel} className="btn btn-primary flex-1 !rounded-2xl">
-          Call {phoneDisplay(contact.phone)}
+          Call {phone}
         </a>
         <Link href="/menu" className="btn btn-ghost flex-1 !rounded-2xl">
           Order again

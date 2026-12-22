@@ -2,6 +2,10 @@ import { z } from "zod";
 import { guard, jsonResponse } from "@/lib/admin/guard";
 import { applyOrderAction, ORDER_ACTIONS } from "@/lib/admin/orders";
 import { getDb } from "@/lib/db/client";
+import { emailSenderFromEnv } from "@/lib/email";
+import { sendOrderRejectedEmail } from "@/lib/order-email";
+import { runAfter } from "@/lib/run-after";
+import { SITE_URL } from "@/lib/shop";
 
 // POST /api/admin/orders/[id]: accept / reject / ready / out_for_delivery /
 // completed (R9.5). Authorised and CSRF-checked here, every time.
@@ -26,7 +30,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     return jsonResponse(400, { ok: false, code: "VALIDATION", message: "Invalid request." });
   }
   try {
-    const r = await applyOrderAction(getDb(), {
+    const db = getDb();
+    const r = await applyOrderAction(db, {
       orderId: Number(id),
       action: parsed.action as (typeof ORDER_ACTIONS)[number],
       prepMinutes: parsed.prepMinutes,
@@ -34,7 +39,13 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       userId: g.user.id,
       now: new Date(),
     });
-    if (r.ok) return jsonResponse(200, r);
+    if (r.ok) {
+      if (parsed.action === "reject") {
+        const sender = emailSenderFromEnv();
+        runAfter(() => sendOrderRejectedEmail({ db, sender, siteUrl: SITE_URL }, Number(id)));
+      }
+      return jsonResponse(200, r);
+    }
     return jsonResponse(r.code === "NOT_FOUND" ? 404 : r.code === "INVALID" ? 400 : 409, r);
   } catch (e) {
     console.error("order action failed", e instanceof Error ? e.message : e);
