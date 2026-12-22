@@ -34,8 +34,8 @@ export const metadata: Metadata = pageMetadata({
   path: "/",
 });
 
-// The home page is one dark design (black ground, flame orange and amber) in sections: hero, at-a-glance strip,
-// categories, offers, popular, how it works, reviews, about, find us (R5.1). Every image slot shows, in this order: the photo uploaded in Settings (Home page images), else the
+// The home page is one dark design (black ground, flame orange and amber) in sections: hero, categories, popular,
+// offers, reviews, at-a-glance strip, how it works, find us, about, faq (R5.1). Every image slot shows, in this order: the photo uploaded in Settings (Home page images), else the
 // built-in photo the owner supplied (components/home-photos.tsx), else our own drawn art. The built-in photos
 // are decoration for this page only and are never attached to a menu item (item photos are the shop's real
 // food). All decoration is static: no JavaScript, no autoplay, no carousels, nothing moves on its own (R10).
@@ -221,54 +221,6 @@ export default async function Home() {
         </Suspense>
       </section>
 
-      {/* ---- AT A GLANCE (mobile: 2-column grid; md+: 5-column divider strip) ------------------- */}
-      <section aria-label="At a glance" className="border-b border-ink/10 bg-[#fbf4ea] text-ink">
-        <ul className="mx-auto grid max-w-6xl grid-cols-2 gap-2.5 px-4 py-4 md:grid-cols-5 md:gap-0 md:divide-x md:divide-ink/10 md:py-5">
-          <li className={`${tile} rounded-2xl border border-ink/10 bg-white md:rounded-none md:border-0 md:bg-transparent`}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
-              <MiniIcon kind="menu" className="h-4 w-4 sm:h-5 sm:w-5" />
-            </span>
-            <div className="min-w-0">
-              <small className={tileLabel}>Today</small>
-              {/* R5.1: open or closed with the next opening time; the row has a fixed height so streaming in shifts nothing (R10.8) */}
-              <div className="mt-0.5 min-h-[2.25rem] text-sm font-bold leading-tight">
-                <Suspense fallback={null}>
-                  <HeroStatus />
-                </Suspense>
-              </div>
-            </div>
-          </li>
-          <li className={`${tile} rounded-2xl border border-ink/10 bg-white md:rounded-none md:border-0 md:bg-transparent`}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
-              <MiniIcon kind="scooter" className="h-4 w-4 sm:h-5 sm:w-5" />
-            </span>
-            <div><small className={tileLabel}>Ways to order</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">Delivery or collection</b></div>
-          </li>
-          <li className={`${tile} rounded-2xl border border-ink/10 bg-white md:rounded-none md:border-0 md:bg-transparent`}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
-              <MiniIcon kind="pay" className="h-4 w-4 sm:h-5 sm:w-5" />
-            </span>
-            <div><small className={tileLabel}>{minOrder ? "Min. order" : "Pay your way"}</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{minOrder ?? "Card or cash"}</b></div>
-          </li>
-          {deliveryTime && (
-            <li className={`${tile} rounded-2xl border border-ink/10 bg-white md:rounded-none md:border-0 md:bg-transparent`}>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
-                <MiniIcon kind="scooter" className="h-4 w-4 sm:h-5 sm:w-5" />
-              </span>
-              <div><small className={tileLabel}>Delivery time</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{deliveryTime}</b></div>
-            </li>
-          )}
-          <li className="col-span-2 md:col-span-1">
-            <a href={telHref(contact.phone)} className={`${tile} h-full rounded-2xl border border-ink/10 bg-white transition hover:bg-white/80 md:rounded-none md:border-0 md:bg-transparent md:hover:bg-white/60`} data-event="click_call">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
-                <MiniIcon kind="menu" className="h-4 w-4 sm:h-5 sm:w-5" />
-              </span>
-              <div><small className={tileLabel}>Tap to call</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{phoneDisplay(contact.phone)}</b></div>
-            </a>
-          </li>
-        </ul>
-      </section>
-
       {/* ---- CATEGORIES (white segmented divider strip with signature crimson featured tile) ------------- */}
       <section id="categories" aria-labelledby="categories-h" className="border-b border-ink/10 bg-white text-ink">
         <div className="mx-auto max-w-6xl px-4 pt-10 pb-5 text-center sm:pt-12 sm:pb-6">
@@ -322,26 +274,8 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ---- OFFERS (warm cream canvas with subtle watermark header + crisp white cards) -------------------- */}
-      <section aria-labelledby="offers-h" className="relative overflow-hidden bg-[#fbf4ea] text-ink">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none select-none overflow-hidden whitespace-nowrap pt-6 text-center font-display text-5xl uppercase tracking-widest text-ink/[0.045] sm:text-7xl"
-        >
-          HOT OFFERS • HOT OFFERS • HOT OFFERS
-        </div>
-        <div className="relative mx-auto -mt-4 max-w-6xl px-4 pb-12 sm:-mt-6">
-          <h2 id="offers-h" className={h2}>Hot <span className="text-[#9e1b16]">offers</span></h2>
-          <div className="mt-6 min-h-[11rem]">
-            <Suspense fallback={null}>
-              <HomeOfferCards />
-            </Suspense>
-          </div>
-        </div>
-      </section>
-
       {/* ---- POPULAR (flame-orange showcase band with elevated pure-white 2-column menu board card) --------- */}
-      <section aria-labelledby="popular" className="bg-[#fbf4ea] pb-10 text-ink sm:pb-12">
+      <section aria-labelledby="popular" className="bg-[#fbf4ea] pt-10 pb-10 text-ink sm:pt-12 sm:pb-12">
         <div className="mx-auto max-w-6xl px-4">
           <div className="rounded-3xl bg-gradient-to-br from-[#ff9e2c] to-[#f47b20] p-4 shadow-xl sm:p-9">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -404,8 +338,83 @@ export default async function Home() {
         </div>
       </section>
 
+      {/* ---- OFFERS (warm cream canvas with subtle watermark header + crisp white cards) -------------------- */}
+      <section aria-labelledby="offers-h" className="relative overflow-hidden bg-[#fbf4ea] text-ink">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none overflow-hidden whitespace-nowrap pt-2 text-center font-display text-5xl uppercase tracking-widest text-ink/[0.045] sm:text-7xl"
+        >
+          HOT OFFERS • HOT OFFERS • HOT OFFERS
+        </div>
+        <div className="relative mx-auto -mt-4 max-w-6xl px-4 pb-12 sm:-mt-6">
+          <h2 id="offers-h" className={h2}>Hot <span className="text-[#9e1b16]">offers</span></h2>
+          <div className="mt-6 min-h-[11rem]">
+            <Suspense fallback={null}>
+              <HomeOfferCards />
+            </Suspense>
+          </div>
+        </div>
+      </section>
+
+      {/* ---- GOOGLE REVIEWS: synced automatically from Google Maps via Featurable (24h cached) -------------- */}
+      <section id="reviews" className="bg-[#fbf4ea] text-ink">
+        <div className="mx-auto max-w-6xl px-4 pb-12 empty:hidden [&>section]:rounded-3xl [&>section]:border [&>section]:border-ink/10 [&>section]:bg-ink [&>section]:p-6 [&>section]:text-text [&>section]:shadow-lg sm:[&>section]:p-8">
+          <Suspense fallback={null}>
+            <ReviewsBlock />
+          </Suspense>
+        </div>
+      </section>
+
+      {/* ---- AT A GLANCE (mobile: 2-column grid; md+: 5-column divider strip) ------------------- */}
+      <section aria-label="At a glance" className="border-y border-ink/10 bg-[#fbf4ea] text-ink">
+        <ul className="mx-auto grid max-w-6xl grid-cols-2 gap-2.5 px-4 py-4 md:grid-cols-5 md:gap-0 md:divide-x md:divide-ink/10 md:py-5">
+          <li className={`${tile} rounded-2xl border border-ink/10 bg-white md:rounded-none md:border-0 md:bg-transparent`}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
+              <MiniIcon kind="menu" className="h-4 w-4 sm:h-5 sm:w-5" />
+            </span>
+            <div className="min-w-0">
+              <small className={tileLabel}>Today</small>
+              {/* R5.1: open or closed with the next opening time; the row has a fixed height so streaming in shifts nothing (R10.8) */}
+              <div className="mt-0.5 min-h-[2.25rem] text-sm font-bold leading-tight">
+                <Suspense fallback={null}>
+                  <HeroStatus />
+                </Suspense>
+              </div>
+            </div>
+          </li>
+          <li className={`${tile} rounded-2xl border border-ink/10 bg-white md:rounded-none md:border-0 md:bg-transparent`}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
+              <MiniIcon kind="scooter" className="h-4 w-4 sm:h-5 sm:w-5" />
+            </span>
+            <div><small className={tileLabel}>Ways to order</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">Delivery or collection</b></div>
+          </li>
+          <li className={`${tile} rounded-2xl border border-ink/10 bg-white md:rounded-none md:border-0 md:bg-transparent`}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
+              <MiniIcon kind="pay" className="h-4 w-4 sm:h-5 sm:w-5" />
+            </span>
+            <div><small className={tileLabel}>{minOrder ? "Min. order" : "Pay your way"}</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{minOrder ?? "Card or cash"}</b></div>
+          </li>
+          {deliveryTime && (
+            <li className={`${tile} rounded-2xl border border-ink/10 bg-white md:rounded-none md:border-0 md:bg-transparent`}>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
+                <MiniIcon kind="scooter" className="h-4 w-4 sm:h-5 sm:w-5" />
+              </span>
+              <div><small className={tileLabel}>Delivery time</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{deliveryTime}</b></div>
+            </li>
+          )}
+          <li className="col-span-2 md:col-span-1">
+            <a href={telHref(contact.phone)} className={`${tile} h-full rounded-2xl border border-ink/10 bg-white transition hover:bg-white/80 md:rounded-none md:border-0 md:bg-transparent md:hover:bg-white/60`} data-event="click_call">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
+                <MiniIcon kind="menu" className="h-4 w-4 sm:h-5 sm:w-5" />
+              </span>
+              <div><small className={tileLabel}>Tap to call</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{phoneDisplay(contact.phone)}</b></div>
+            </a>
+          </li>
+        </ul>
+      </section>
+
       {/* ---- HOW ORDERING WORKS (cream canvas with numbered crimson badges & crisp white step cards) -------- */}
-      <section aria-labelledby="how-h" className="bg-[#fbf4ea] pb-10 text-ink sm:pb-12">
+      <section aria-labelledby="how-h" className="bg-[#fbf4ea] pt-10 pb-10 text-ink sm:pt-12 sm:pb-12">
         <div className="mx-auto max-w-6xl px-4">
           <h2 id="how-h" className={`${h2} text-center`}>How it <span className="text-[#9e1b16]">works</span></h2>
           <ol className="mt-6 grid gap-4 sm:mt-8 sm:grid-cols-3 sm:gap-5">
@@ -428,58 +437,6 @@ export default async function Home() {
               </li>
             ))}
           </ol>
-        </div>
-      </section>
-
-      {/* ---- GOOGLE REVIEWS: synced automatically from Google Maps via Featurable (24h cached) -------------- */}
-      <section id="reviews" className="bg-[#fbf4ea] text-ink">
-        <div className="mx-auto max-w-6xl px-4 pb-12 empty:hidden [&>section]:rounded-3xl [&>section]:border [&>section]:border-ink/10 [&>section]:bg-ink [&>section]:p-6 [&>section]:text-text [&>section]:shadow-lg sm:[&>section]:p-8">
-          <Suspense fallback={null}>
-            <ReviewsBlock />
-          </Suspense>
-        </div>
-      </section>
-
-      {/* ---- ABOUT (reference two-photo overlapping editorial collage + crimson pill CTA) ------------------ */}
-      <section aria-labelledby="about-h" className="bg-[#fbf4ea] pb-10 text-ink sm:pb-14">
-        <div className="mx-auto max-w-6xl px-4">
-          <div className="grid items-center gap-6 rounded-3xl border border-ink/10 bg-white p-5 shadow-sm sm:gap-10 sm:p-10 lg:grid-cols-12">
-            {/* On mobile: single photo stacked above text. On lg: two overlapping photos. */}
-            <div className="relative lg:col-span-5 lg:pb-10 lg:pr-10">
-              <div className="overflow-hidden rounded-2xl border border-ink/10 bg-ink shadow-xl">
-                <FoodPicture
-                  image={HOME_DEFAULTS.banner}
-                  sizes="(min-width: 1024px) 420px, 90vw"
-                  imgClassName="aspect-[16/11] w-full object-cover"
-                />
-              </div>
-              {/* Second overlapping photo: only shown on lg+ where there's space */}
-              <div className="absolute bottom-0 right-0 hidden w-3/5 overflow-hidden rounded-2xl border-4 border-white bg-ink shadow-2xl lg:block">
-                <FoodPicture
-                  image={HOME_DEFAULTS.hero}
-                  sizes="(min-width: 1024px) 260px, 55vw"
-                  imgClassName="aspect-[3/2] w-full object-cover object-right"
-                />
-              </div>
-            </div>
-            <div className="lg:col-span-7">
-              <h2 id="about-h" className={h2}>About <span className="text-[#9e1b16]">Food Haus</span></h2>
-              <p className="mt-4 text-base leading-relaxed text-neutral-700 sm:text-lg">
-                Food Haus is a halal burger takeaway on {contact.street} in {contact.locality}. Our burgers use smashed beef patties and crispy fried chicken, and our wings and tenders come in homemade sauces, from sticky Korean to hot honey and peri peri.
-              </p>
-              <p className="mt-3 text-base leading-relaxed text-neutral-700 sm:text-lg">
-                Order for delivery, pop in to collect, or call us on {phoneDisplay(contact.phone)}.
-              </p>
-              <p className="mt-6">
-                <Link
-                  href="/about"
-                  className="btn !rounded-full border-[#9e1b16] bg-[#9e1b16] !px-6 text-white hover:border-[#7e1511] hover:bg-[#7e1511]"
-                >
-                  More about us →
-                </Link>
-              </p>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -530,6 +487,49 @@ export default async function Home() {
                 <PostcodeCheck zones={zoneFacts} />
               </div>
             )}
+          </div>
+        </div>
+      </section>
+
+      {/* ---- ABOUT (reference two-photo overlapping editorial collage + crimson pill CTA) ------------------ */}
+      <section aria-labelledby="about-h" className="bg-[#fbf4ea] pb-10 text-ink sm:pb-14">
+        <div className="mx-auto max-w-6xl px-4">
+          <div className="grid items-center gap-6 rounded-3xl border border-ink/10 bg-white p-5 shadow-sm sm:gap-10 sm:p-10 lg:grid-cols-12">
+            {/* On mobile: single photo stacked above text. On lg: two overlapping photos. */}
+            <div className="relative lg:col-span-5 lg:pb-10 lg:pr-10">
+              <div className="overflow-hidden rounded-2xl border border-ink/10 bg-ink shadow-xl">
+                <FoodPicture
+                  image={HOME_DEFAULTS.banner}
+                  sizes="(min-width: 1024px) 420px, 90vw"
+                  imgClassName="aspect-[16/11] w-full object-cover"
+                />
+              </div>
+              {/* Second overlapping photo: only shown on lg+ where there's space */}
+              <div className="absolute bottom-0 right-0 hidden w-3/5 overflow-hidden rounded-2xl border-4 border-white bg-ink shadow-2xl lg:block">
+                <FoodPicture
+                  image={HOME_DEFAULTS.hero}
+                  sizes="(min-width: 1024px) 260px, 55vw"
+                  imgClassName="aspect-[3/2] w-full object-cover object-right"
+                />
+              </div>
+            </div>
+            <div className="lg:col-span-7">
+              <h2 id="about-h" className={h2}>About <span className="text-[#9e1b16]">Food Haus</span></h2>
+              <p className="mt-4 text-base leading-relaxed text-neutral-700 sm:text-lg">
+                Food Haus is a halal burger takeaway on {contact.street} in {contact.locality}. Our burgers use smashed beef patties and crispy fried chicken, and our wings and tenders come in homemade sauces, from sticky Korean to hot honey and peri peri.
+              </p>
+              <p className="mt-3 text-base leading-relaxed text-neutral-700 sm:text-lg">
+                Order for delivery, pop in to collect, or call us on {phoneDisplay(contact.phone)}.
+              </p>
+              <p className="mt-6">
+                <Link
+                  href="/about"
+                  className="btn !rounded-full border-[#9e1b16] bg-[#9e1b16] !px-6 text-white hover:border-[#7e1511] hover:bg-[#7e1511]"
+                >
+                  More about us →
+                </Link>
+              </p>
+            </div>
           </div>
         </div>
       </section>
