@@ -26,7 +26,7 @@ type Feed = {
   canPause: boolean;
 };
 
-type StageFilter = "all" | "received" | "preparing" | "ready" | "out_for_delivery";
+type StageFilter = "all" | "received" | "preparing" | "ready" | "out_for_delivery" | "rejected";
 
 const POLL_MS = 10_000;
 const BG_POLL_MS = 30_000;
@@ -316,14 +316,16 @@ export function OrderBoard({
 
   const lost = !asleep && (!tabHidden || soundOn) && (lastOk ?? mountedAt) < now - LOST_AFTER_MS;
   const nextWakeLabel = asleep ? formatNextWake(schedule, new Date(now)) : null;
-  const groups: { key: Exclude<StageFilter, "all">; title: string; badgeCls: string; orders: BoardOrder[] }[] = [
+  const rejectedOrders = feed?.recent.filter((o) => o.status === "rejected") ?? [];
+  const finishedOrders = feed?.recent.filter((o) => o.status !== "rejected") ?? [];
+  const groups: { key: Exclude<StageFilter, "all" | "rejected">; title: string; badgeCls: string; orders: BoardOrder[] }[] = [
     { key: "received", title: "New", badgeCls: "bg-brand text-black", orders: feed?.active.filter((o) => o.status === "received") ?? [] },
     { key: "preparing", title: "Preparing", badgeCls: "bg-amber-400/20 text-amber-300", orders: feed?.active.filter((o) => o.status === "preparing") ?? [] },
     { key: "ready", title: "Ready", badgeCls: "bg-emerald-500/20 text-emerald-300", orders: feed?.active.filter((o) => o.status === "ready") ?? [] },
     { key: "out_for_delivery", title: "Out for delivery", badgeCls: "bg-sky-500/20 text-sky-300", orders: feed?.active.filter((o) => o.status === "out_for_delivery") ?? [] },
   ];
 
-  const visibleGroups = stage === "all" ? groups : groups.filter((g) => g.key === stage);
+  const visibleGroups = stage === "rejected" ? [] : stage === "all" ? groups : groups.filter((g) => g.key === stage);
   const totalActive = feed?.active.length ?? 0;
 
   return (
@@ -423,8 +425,8 @@ export function OrderBoard({
       {message && <p role="alert" className="rounded-2xl border border-brand bg-surface p-3.5 font-bold">{message}</p>}
 
       {/* Stage filter pills */}
-      {feed !== null && totalActive > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Filter active orders by stage">
+      {feed !== null && (totalActive > 0 || rejectedOrders.length > 0) && (
+        <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Filter orders by stage">
           <button
             type="button"
             role="tab"
@@ -453,15 +455,72 @@ export function OrderBoard({
               </span>
             </button>
           ))}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={stage === "rejected"}
+            onClick={() => setStage("rejected")}
+            className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-bold transition ${
+              stage === "rejected"
+                ? "border-red-500 bg-red-500 text-white"
+                : "border-line bg-surface text-text hover:border-red-500/60"
+            }`}
+          >
+            Rejected{" "}
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                stage === "rejected"
+                  ? "bg-black/20 text-white"
+                  : rejectedOrders.length > 0
+                    ? "bg-red-500/20 text-red-300"
+                    : "bg-surface-2 text-muted"
+              }`}
+            >
+              {rejectedOrders.length}
+            </span>
+          </button>
         </div>
       )}
 
       {feed === null && <LoadingSpinner label="Loading live orders…" />}
-      {feed !== null && totalActive === 0 && (
+      {feed !== null && stage !== "rejected" && totalActive === 0 && (
         <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
           <p className="font-display text-2xl text-text">All caught up</p>
           <p className="mt-1 text-sm text-muted">No active orders right now. New orders will pop in automatically.</p>
         </div>
+      )}
+
+      {feed !== null && stage === "rejected" && (
+        <section aria-labelledby="h-rejected" className="space-y-2.5">
+          <h2 id="h-rejected" className="flex items-center gap-2 font-display text-xl sm:text-2xl">
+            <span>Rejected</span>
+            <span className="rounded-full bg-red-500/20 px-2.5 py-0.5 font-sans text-xs font-extrabold text-red-300">
+              {rejectedOrders.length}
+            </span>
+            <span className="font-sans text-xs font-normal text-muted">(last 3 hours)</span>
+          </h2>
+          {rejectedOrders.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
+              <p className="text-sm text-muted">No rejected orders in the last 3 hours.</p>
+            </div>
+          ) : (
+            <ul className="space-y-2.5">
+              {rejectedOrders.map((o) => (
+                <li key={o.id}>
+                  <OrderCard
+                    o={o}
+                    now={now}
+                    busy={busyId === o.id}
+                    disabled={busyId !== null}
+                    defaultPrep={feed!.defaultPrepMinutes}
+                    canHistory={canHistory}
+                    onAct={act}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
       {visibleGroups.map((g) =>
@@ -490,11 +549,11 @@ export function OrderBoard({
         ),
       )}
 
-      {feed !== null && feed.recent.length > 0 && (
+      {feed !== null && finishedOrders.length > 0 && (
         <details className="rounded-2xl border border-line bg-surface p-4">
-          <summary className="cursor-pointer font-bold">Finished in the last 3 hours ({feed.recent.length})</summary>
+          <summary className="cursor-pointer font-bold">Finished in the last 3 hours ({finishedOrders.length})</summary>
           <ul className="mt-3 divide-y divide-line text-sm">
-            {feed.recent.map((o) => (
+            {finishedOrders.map((o) => (
               <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <span>
                   {canHistory ? (
@@ -636,6 +695,8 @@ function OrderCard({
             <span className="rounded-md bg-surface-2 px-2 py-0.5 uppercase tracking-wider text-text">{o.type}</span>
             {o.paymentMethod === "cash" ? (
               <span className="rounded-md bg-yellow-400 px-2 py-0.5 text-black">CASH {formatPenceExact(o.total)}</span>
+            ) : o.paymentStatus === "refunded" ? (
+              <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-sky-300">REFUNDED {formatPenceExact(o.total)}</span>
             ) : (
               <span className="rounded-md bg-emerald-500 px-2 py-0.5 text-black">PAID {formatPenceExact(o.total)}</span>
             )}
@@ -758,6 +819,20 @@ function OrderCard({
             >
               {busy ? "Saving…" : "Mark delivered"}
             </button>
+          )}
+
+          {o.status === "rejected" && (
+            <div className="space-y-1.5 text-xs">
+              <span className="inline-flex rounded-md border border-red-500/40 bg-red-500/20 px-2.5 py-1 font-extrabold uppercase tracking-wider text-red-300">
+                Rejected
+              </span>
+              {o.rejectionReason && <p className="text-muted">{o.rejectionReason}</p>}
+              {o.paymentMethod === "card" && o.paymentStatus === "paid" && (
+                <p className="rounded-lg border border-amber/40 bg-amber/10 px-2.5 py-1.5 font-bold text-amber">
+                  Refund needed in Stripe
+                </p>
+              )}
+            </div>
           )}
         </div>
       </div>
