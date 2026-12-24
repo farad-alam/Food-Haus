@@ -1,7 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { eq, max } from "drizzle-orm";
-import { auditLog, category, item, option, optionGroup } from "../db/schema";
+import { auditLog, category, item, option, optionGroup, settings } from "../db/schema";
 import { slugify } from "../lib/menu-model";
 import { VELVET_CAKES, VELVET_MILKSHAKES } from "../lib/velvet-menu";
 
@@ -13,10 +13,33 @@ import { VELVET_CAKES, VELVET_MILKSHAKES } from "../lib/velvet-menu";
 // that the shop owner edits or deletes later in Admin -> Menu.
 
 const MARKER_ACTION = "menu.import.velvet_v2";
+const DEAD_DESSERT_PHOTO_KEY = "food-haus/menu/b926bdc6df5b7d92";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set.");
 const db = drizzle(neon(url));
+
+// Remove dead Cloudinary override for the Desserts category tile (returns 404)
+// so the home page renders the built-in /home/cat-desserts-{128,256}.{avif,webp} photo.
+const [settingsRow] = await db
+  .select({ homeImages: settings.homeImages })
+  .from(settings)
+  .where(eq(settings.id, 1))
+  .limit(1);
+
+if (settingsRow?.homeImages && typeof settingsRow.homeImages === "object" && !Array.isArray(settingsRow.homeImages)) {
+  const current = settingsRow.homeImages as Record<string, unknown>;
+  const cats = current.categories;
+  if (cats && typeof cats === "object" && !Array.isArray(cats) && (cats as Record<string, unknown>).desserts === DEAD_DESSERT_PHOTO_KEY) {
+    const updatedCats = { ...(cats as Record<string, unknown>) };
+    delete updatedCats.desserts;
+    await db
+      .update(settings)
+      .set({ homeImages: { ...current, categories: updatedCats } })
+      .where(eq(settings.id, 1));
+    console.log("Removed broken Desserts category photo override (reverted to built-in tile).");
+  }
+}
 
 const existingMarker = await db
   .select({ id: auditLog.id })
