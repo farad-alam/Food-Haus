@@ -111,10 +111,19 @@ async function OrderBody({ params }: { params: Promise<{ token: string }> }) {
             )}
           </p>
         )}
-        {o.type === "delivery" && (o.status === "received" || o.status === "preparing") && (
-          <p className="mt-1.5 text-sm text-text/80">
-            Every order is freshly cooked to order — please allow about 20 minutes for preparation before your rider heads out.
-          </p>
+        {o.type === "delivery" && (o.status === "received" || o.status === "preparing" || o.status === "ready" || o.status === "out_for_delivery") && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line/80 bg-ink/60 px-3.5 py-2.5 text-xs sm:text-sm">
+            <span className="rounded-lg bg-brand/15 px-2.5 py-1 font-bold text-brand">
+              Fresh prep: ~{o.prepMinutes ?? 20} min
+            </span>
+            <span className="text-muted" aria-hidden="true">+</span>
+            <span className="rounded-lg bg-surface px-2.5 py-1 font-bold text-text">
+              Delivery: ~20 min
+            </span>
+            {(o.status === "received" || o.status === "preparing") && (
+              <span className="text-xs text-muted">Freshly cooked to order before your rider heads out.</span>
+            )}
+          </div>
         )}
         {isRejected &&
           (isCardPaid ? (

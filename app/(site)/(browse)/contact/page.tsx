@@ -3,6 +3,7 @@ import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { BreadcrumbJsonLd } from "@/components/json-ld";
 import { areaSlug } from "@/lib/areas";
+import { formatDeliverySplit } from "@/lib/delivery-time";
 import { formatPenceExact } from "@/lib/money";
 import { getSchedule } from "@/lib/schedule-public";
 import { getLiveZones } from "@/lib/zones-public";
@@ -66,11 +67,14 @@ export default async function ContactPage() {
             {zones.map((z) => (
               <li key={z.district} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                 <Link href={`/areas/${areaSlug(z.district)}`} className="font-bold underline">{z.district}</Link>
-                <span className="text-sm text-muted">{formatPenceExact(z.fee)} delivery · minimum {formatPenceExact(z.minOrder)} · about {z.estimatedMinutes} min</span>
+                <span className="text-sm text-muted">
+                  {formatPenceExact(z.fee)} delivery · minimum {formatPenceExact(z.minOrder)} · about {z.estimatedMinutes} min
+                  {z.estimatedMinutes > 20 ? ` (${formatDeliverySplit(z.estimatedMinutes)})` : ""}
+                </span>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-sm text-muted">Delivery estimates include about 20 minutes to freshly prepare and cook your order. Collection is always available.</p>
+          <p className="mt-2 text-sm text-muted">Delivery estimates break down into ~20 minutes of fresh preparation plus delivery time. Collection is always available.</p>
         </section>
       )}
     </main>

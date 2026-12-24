@@ -10,6 +10,7 @@ import type { UpsellCatalogItem } from "@/lib/checkout-upsell";
 import { Turnstile } from "@/components/turnstile";
 import { MAX_NOTE } from "@/lib/basket-store";
 import { normaliseUkMobile, sanitiseUkPhoneInput } from "@/lib/checkout-schema";
+import { PREP_MINUTES, formatDeliveryRangeSplit, formatDeliverySplit, splitDeliveryMinutes } from "@/lib/delivery-time";
 import { formatPenceExact } from "@/lib/money";
 import { parsePostcode } from "@/lib/pricing";
 import { useContact } from "@/components/contact-context";
@@ -118,6 +119,9 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
   const loading = canQuote && !current && !quoteNetErr;
   const ok = current?.ok ? current : null;
   const zone = current?.zone ?? null;
+  const defaultSplit = formatDeliveryRangeSplit(zones.map((z) => z.estimatedMinutes));
+  const deliveryMinutesLabel = zone ? `~${splitDeliveryMinutes(zone.estimatedMinutes).delivery} min` : (defaultSplit?.deliveryPart ?? "~20 min");
+  const totalMinutesLabel = zone ? `~${zone.estimatedMinutes} min` : (defaultSplit?.total ?? "~40 min");
   const errors = current && !current.ok ? (Array.isArray(current.errors) ? current.errors : current.message ? [{ code: "ERROR", message: current.message }] : []) : [];
   const badItemIds = new Set(errors.filter((e) => e.itemId).map((e) => e.itemId!));
   const closed = current && !current.open ? (current.closedMessage ?? "We are closed right now.") : null;
@@ -309,7 +313,7 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
             <div className="mt-3 grid grid-cols-2 gap-3">
               {(
                 [
-                  ["delivery", "Delivery", "Straight to your door"],
+                  ["delivery", "Delivery", zone ? formatDeliverySplit(zone.estimatedMinutes) : (defaultSplit?.split ?? "~20 min prep + ~20 min delivery")],
                   ["collection", "Collection", "Ready to pick up"],
                 ] as const
               ).map(([val, title, sub]) => {
@@ -335,6 +339,12 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
               </p>
             ) : (
               <div className="mt-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/30 bg-brand/10 px-3.5 py-2.5 text-xs">
+                  <span className="font-extrabold text-brand">Fresh prep: ~{PREP_MINUTES} min</span>
+                  <span className="text-muted" aria-hidden="true">+</span>
+                  <span className="font-bold text-text">Delivery: {deliveryMinutesLabel}</span>
+                  <span className="ml-auto font-bold text-text/90">Total: {totalMinutesLabel}</span>
+                </div>
                 {zones.length > 0 && (
                   <div>
                     <label htmlFor="delivery-zone" className="block text-sm font-bold">
@@ -358,7 +368,7 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
                       <option value="">Choose your postcode area…</option>
                       {zones.map((z) => (
                         <option key={z.district} value={z.district}>
-                          {z.district} — {formatPenceExact(z.fee)} delivery · min {formatPenceExact(z.minOrder)} · ~{z.estimatedMinutes} min
+                          {z.district} — {formatPenceExact(z.fee)} delivery · min {formatPenceExact(z.minOrder)} · ~{z.estimatedMinutes} min ({formatDeliverySplit(z.estimatedMinutes)})
                         </option>
                       ))}
                     </select>
@@ -390,7 +400,7 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
                       <span>✓ We deliver to {zone.district}</span>
                       <span>· {formatPenceExact(zone.fee)} fee</span>
                       <span>· Min {formatPenceExact(zone.minOrder)}</span>
-                      <span>· ~{zone.estimatedMinutes} min{zone.estimatedMinutes > 20 ? " (incl. ~20 min fresh prep)" : ""}</span>
+                      <span>· ~{zone.estimatedMinutes} min ({formatDeliverySplit(zone.estimatedMinutes)})</span>
                     </p>
                   )}
                   {postcode.trim() !== "" && !pc && (
@@ -617,12 +627,14 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
                   </dd>
                 </div>
               </dl>
-              {ok?.estimatedMinutes && (
-                <p className="mt-1.5 text-xs text-muted">
-                  Estimated {orderType === "delivery" ? "delivery" : "ready"} in ~{ok.estimatedMinutes} minutes
-                  {orderType === "delivery" && ok.estimatedMinutes > 20 && " (includes ~20 min to freshly prepare your order)"}
-                </p>
-              )}
+              {ok?.estimatedMinutes &&
+                (orderType === "delivery" ? (
+                  <p className="mt-2 rounded-xl border border-line bg-ink/50 px-3 py-2 text-xs font-semibold text-text/90">
+                    Estimated delivery: ~{ok.estimatedMinutes} min ({formatDeliverySplit(ok.estimatedMinutes)})
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-xs text-muted">Estimated ready in ~{ok.estimatedMinutes} minutes</p>
+                ))}
             </section>
 
             {turnstileKey && <div className="mt-4"><Turnstile siteKey={turnstileKey} onToken={onToken} resetKey={tsReset} /></div>}

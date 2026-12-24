@@ -7,6 +7,7 @@ import { fullAddress, mapsLinkFor } from "@/lib/contact-format";
 import { getContact } from "@/lib/contact-public";
 import { getMenu } from "@/lib/menu";
 import { resolveMenuItemImage } from "@/lib/menu-photos";
+import { formatDeliverySplit } from "@/lib/delivery-time";
 import { formatPence, formatPenceExact } from "@/lib/money";
 import { getPhotoCloudName } from "@/lib/photos";
 import { getSchedule } from "@/lib/schedule-public";
@@ -56,9 +57,13 @@ export default async function AreaPage({ params }: Props) {
         <dl className="mt-2 grid gap-2 sm:grid-cols-3">
           <div><dt className="text-sm text-muted">Delivery fee</dt><dd className="text-xl font-bold" data-testid="area-fee">{formatPenceExact(zone.fee)}</dd></div>
           <div><dt className="text-sm text-muted">Minimum order</dt><dd className="text-xl font-bold" data-testid="area-min">{formatPenceExact(zone.minOrder)}</dd></div>
-          <div><dt className="text-sm text-muted">Usual time</dt><dd className="text-xl font-bold" data-testid="area-eta">about {zone.estimatedMinutes} minutes</dd></div>
+          <div>
+            <dt className="text-sm text-muted">Usual time</dt>
+            <dd className="text-xl font-bold" data-testid="area-eta">about {zone.estimatedMinutes} minutes</dd>
+            {zone.estimatedMinutes > 20 && <dd className="text-xs text-muted">({formatDeliverySplit(zone.estimatedMinutes)})</dd>}
+          </div>
         </dl>
-        <p className="mt-2 text-sm text-muted">Includes about 20 minutes to freshly prepare and cook your order before delivery. Times are estimates and can change when the kitchen is busy. You can also collect from the shop.</p>
+        <p className="mt-2 text-sm text-muted">Delivery estimates break down into ~20 minutes of fresh preparation plus delivery time. Times are estimates and can change when the kitchen is busy. You can also collect from the shop.</p>
       </section>
       {copy?.places && copy.places.length > 0 && (
         <section aria-labelledby="places-h">

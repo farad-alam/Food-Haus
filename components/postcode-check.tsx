@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatDeliverySplit } from "@/lib/delivery-time";
 
 // "Do you deliver to me?" on the home page. It checks the typed postcode's outward code (LU4, LU1 ...) against the
 // shop's real active delivery zones, handed in by the server, and says what the delivery would cost. Nothing is
@@ -22,7 +23,7 @@ export function PostcodeCheck({ zones }: { zones: ZoneFact[] }) {
       zone
         ? {
             ok: true,
-            text: `We deliver to ${m[1]}: delivery ${zone.fee}, minimum order ${zone.minOrder}, about ${zone.minutes} minutes${zone.minutes > 20 ? " (includes ~20 min fresh prep)" : ""}.`,
+            text: `We deliver to ${m[1]}: delivery ${zone.fee}, minimum order ${zone.minOrder}, about ${zone.minutes} minutes${zone.minutes > 20 ? ` (${formatDeliverySplit(zone.minutes)})` : ""}.`,
           }
         : { ok: false, text: `Sorry, we do not deliver to ${m[1]} yet. Collection is available.` },
     );
