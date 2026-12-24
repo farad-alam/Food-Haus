@@ -1,23 +1,68 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildMenu, slugify } from "@/lib/menu-model";
+import { buildMenu, rowsToMenu, seedRows, slugify } from "@/lib/menu-model";
 import { MENU_ITEM_PHOTO_SLUGS, resolveMenuItemImage } from "@/lib/menu-photos";
 import { isLocalPhotoId, isStoredPhotoKey, localPhotoUrl } from "@/lib/photos/keys";
 import { VELVET_CAKES, VELVET_MILKSHAKES } from "@/lib/velvet-menu";
 
 describe("menu item images and fallback resolution", () => {
-  it("provides a built-in WebP file for every seeded menu item and all 6 popular items", () => {
+  it("provides a built-in WebP file for every seeded menu item and all seeded popular items", () => {
     const menu = buildMenu();
     const items = menu.categories.flatMap((c) => c.items);
     expect(items.length).toBeGreaterThanOrEqual(38);
-    expect(menu.popular.length).toBe(6);
+    expect(menu.popular.map((i) => i.name)).toEqual([
+      "Classic Burger",
+      "Sunset Burger",
+      "Thai Sweet Chilli Wings",
+      "Sticky Korean Wings",
+      "House Beef Wrap",
+      "Beef Loaded Fries",
+      "Sweet Chilli Tenders",
+      "Mozzarella Sticks",
+      "Curly Fries",
+    ]);
 
     for (const item of items) {
       expect(MENU_ITEM_PHOTO_SLUGS.has(item.slug)).toBe(true);
       const file = path.join(process.cwd(), "public", "menu", `${item.slug}.webp`);
       expect(existsSync(file), `missing ${file}`).toBe(true);
     }
+  });
+
+  it("includes all 11 client top-selling products in menu.popular once milkshakes are loaded", () => {
+    const base = seedRows();
+    const fullMenu = rowsToMenu({
+      ...base,
+      categories: [...base.categories, { name: "Drinks", slug: "drinks", sortOrder: 7, visible: true }],
+      items: [
+        ...base.items,
+        ...VELVET_MILKSHAKES.map((s, idx) => ({
+          category: "Drinks",
+          name: s.name,
+          description: s.description,
+          price: s.price,
+          allergens: null,
+          dietaryTags: [],
+          soldOut: false,
+          visible: true,
+          sortOrder: idx + 1,
+        })),
+      ],
+    });
+    expect(fullMenu.popular.map((i) => i.name)).toEqual([
+      "Classic Burger",
+      "Sunset Burger",
+      "Thai Sweet Chilli Wings",
+      "Sticky Korean Wings",
+      "House Beef Wrap",
+      "Beef Loaded Fries",
+      "Sweet Chilli Tenders",
+      "Mozzarella Sticks",
+      "Curly Fries",
+      "Oreo Milkshake",
+      "Luxurious Ferrero Rocher Shake",
+    ]);
   });
 
   it("validates local DB photo keys strictly and rejects malformed values", () => {

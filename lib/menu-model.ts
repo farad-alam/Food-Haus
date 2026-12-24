@@ -54,11 +54,16 @@ export function slugify(s: string): string {
 
 const POPULAR = [
   "Classic Burger",
-  "Bane Beef Burger",
-  "The CluckerStack",
-  "Hot Honey Wings",
-  "Chicken Loaded Fries",
-  "Peri Peri Tenders",
+  "Sunset Burger",
+  "Thai Sweet Chilli Wings",
+  "Sticky Korean Wings",
+  "House Beef Wrap",
+  "Beef Loaded Fries",
+  "Sweet Chilli Tenders",
+  "Mozzarella Sticks",
+  "Curly Fries",
+  "Oreo Milkshake",
+  "Luxurious Ferrero Rocher Shake",
 ];
 
 /** Flat rows as stored in Postgres (or derived from the seed file). */
@@ -178,7 +183,8 @@ export function rowsToMenu(rows: MenuRows): Menu {
         })),
     };
   }
-  const popular = POPULAR.map((n) => all.find((i) => i.name === n)).filter((i): i is MenuItem => Boolean(i));
+  const byLowerName = new Map(all.map((i) => [i.name.toLowerCase(), i]));
+  const popular = POPULAR.map((n) => byLowerName.get(n.toLowerCase())).filter((i): i is MenuItem => Boolean(i));
 
   return { categories, optionGroups, itemOptionGroups, popular };
 }
