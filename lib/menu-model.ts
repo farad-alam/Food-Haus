@@ -40,6 +40,7 @@ export type MenuCategory = {
 export type Menu = {
   categories: MenuCategory[];
   optionGroups: Record<string, MenuOptionGroup>; // keyed by category name
+  itemOptionGroups: Record<string, MenuOptionGroup>; // keyed by public MenuItem.id
   popular: MenuItem[];
 };
 
@@ -87,7 +88,20 @@ export type MenuRows = {
     maxPicks: number;
     options: { name: string; priceChange: number; sortOrder?: number; allergens?: string[] | null; allergensEnteredAt?: Date | string | null }[];
   }[];
+  itemOptionGroups?: {
+    itemId: string; // public MenuItem.id (${catSlug}-${itemSlug})
+    name: string;
+    required: boolean;
+    minPicks: number;
+    maxPicks: number;
+    options: { name: string; priceChange: number; sortOrder?: number; allergens?: string[] | null; allergensEnteredAt?: Date | string | null }[];
+  }[];
 };
+
+/** Returns the option group for a single item, preferring item-level options over category-level ones. */
+export function optionGroupForItem(menu: Menu, item: Pick<MenuItem, "id" | "category">): MenuOptionGroup | null {
+  return menu.itemOptionGroups?.[item.id] ?? menu.optionGroups[item.category] ?? null;
+}
 
 /** Pure: turns flat rows into the Menu the site and pricing engine use. */
 export function rowsToMenu(rows: MenuRows): Menu {
@@ -143,9 +157,30 @@ export function rowsToMenu(rows: MenuRows): Menu {
   }
 
   const all = categories.flatMap((c) => c.items);
+  const visibleItemIds = new Set(all.map((i) => i.id));
+  const itemOptionGroups: Record<string, MenuOptionGroup> = {};
+  for (const g of rows.itemOptionGroups ?? []) {
+    if (!visibleItemIds.has(g.itemId)) continue;
+    const groupId = slugify(g.name);
+    itemOptionGroups[g.itemId] = {
+      id: groupId,
+      name: g.name,
+      required: g.required,
+      minPicks: g.minPicks,
+      maxPicks: g.maxPicks,
+      options: [...g.options]
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+        .map((o) => ({
+          id: `${groupId}-${slugify(o.name).slice(0, 24)}`,
+          name: o.name,
+          priceChange: o.priceChange,
+          allergens: normaliseEntry(o.allergens, o.allergensEnteredAt),
+        })),
+    };
+  }
   const popular = POPULAR.map((n) => all.find((i) => i.name === n)).filter((i): i is MenuItem => Boolean(i));
 
-  return { categories, optionGroups, popular };
+  return { categories, optionGroups, itemOptionGroups, popular };
 }
 
 /** Rows equivalent to data/menu-seed.json: used by tests and by db:seed. */

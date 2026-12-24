@@ -7,7 +7,7 @@ import { CategoryOffers } from "@/components/live-offers";
 import { MenuBrowser, type BrowserCategory } from "@/components/menu-browser";
 import { ReviewsBadge } from "@/components/reviews";
 import { TrackMenuView } from "@/components/track";
-import { getMenu } from "@/lib/menu";
+import { getMenu, optionGroupForItem } from "@/lib/menu";
 import { resolveMenuItemImage } from "@/lib/menu-photos";
 import { getPhotoCloudName } from "@/lib/photos";
 import { formatPenceExact } from "@/lib/money";
@@ -52,6 +52,7 @@ export default async function MenuPage() {
         dietaryTags: item.dietaryTags,
         image: resolveMenuItemImage(item, photoCloud),
         eager: cardIndex++ < 4,
+        optionGroup: optionGroupForItem(menu, item),
       })),
     };
   });

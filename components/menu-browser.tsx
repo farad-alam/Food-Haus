@@ -30,6 +30,7 @@ export type BrowserMenuItem = {
   dietaryTags: string[];
   image: ResolvedItemImage | null;
   eager: boolean;
+  optionGroup: PickerGroup | null;
 };
 
 export type BrowserCategory = {
@@ -280,7 +281,7 @@ export function MenuBrowser({
             name={item.name}
             price={item.price}
             soldOut={item.soldOut}
-            optionGroup={optionGroup}
+            optionGroup={item.optionGroup ?? optionGroup}
           />
         </div>
       </div>

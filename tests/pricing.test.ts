@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMenu } from "@/lib/menu-model";
+import { buildMenu, rowsToMenu } from "@/lib/menu-model";
 import {
   MAX_LINES,
   parsePostcode,
@@ -280,5 +280,52 @@ describe("invariants over random baskets", () => {
       expect(r.total).toBe(r.subtotal + r.deliveryFee - r.discount);
       expect(r.discount).toBeLessThanOrEqual(r.subtotal + r.deliveryFee);
     }
+  });
+});
+
+describe("item-level option groups (milkshake Regular / Large)", () => {
+  const drinkMenu = rowsToMenu({
+    categories: [{ name: "Drinks", slug: "drinks", sortOrder: 1, visible: true }],
+    items: [
+      { category: "Drinks", name: "Soft drink", slug: "soft-drink", description: "Can", price: 170, allergens: null, dietaryTags: [], soldOut: false, visible: true, sortOrder: 1 },
+      { category: "Drinks", name: "Luxurious Ferrero Rocher Shake", slug: "luxurious-ferrero-rocher-shake", description: "Shake", price: 699, allergens: null, dietaryTags: [], soldOut: false, visible: true, sortOrder: 2 },
+    ],
+    optionGroups: [],
+    itemOptionGroups: [
+      {
+        itemId: "drinks-luxurious-ferrero-rocher-shake",
+        name: "Size",
+        required: true,
+        minPicks: 1,
+        maxPicks: 1,
+        options: [
+          { name: "Regular", priceChange: 0, sortOrder: 0 },
+          { name: "Large", priceChange: 100, sortOrder: 1 },
+        ],
+      },
+    ],
+  });
+
+  const shakeId = "drinks-luxurious-ferrero-rocher-shake";
+  const regularId = drinkMenu.itemOptionGroups[shakeId].options[0].id;
+  const largeId = drinkMenu.itemOptionGroups[shakeId].options[1].id;
+
+  it("prices Regular at £6.99 and Large at £7.99", () => {
+    const reg = priceOrder(base({ menu: drinkMenu, items: [{ itemId: shakeId, quantity: 1, optionIds: [regularId] }] }));
+    expect(reg.ok && reg.total).toBe(699);
+
+    const lrg = priceOrder(base({ menu: drinkMenu, items: [{ itemId: shakeId, quantity: 1, optionIds: [largeId] }] }));
+    expect(lrg.ok && lrg.total).toBe(799);
+  });
+
+  it("requires a Size on milkshakes", () => {
+    expect(codes(priceOrder(base({ menu: drinkMenu, items: [{ itemId: shakeId, quantity: 1 }] })))).toEqual(["OPTION_COUNT"]);
+  });
+
+  it("keeps Soft drink 1-tap and rejects milkshake options on it", () => {
+    const ok = priceOrder(base({ menu: drinkMenu, items: [{ itemId: "drinks-soft-drink", quantity: 1 }] }));
+    expect(ok.ok && ok.total).toBe(170);
+
+    expect(codes(priceOrder(base({ menu: drinkMenu, items: [{ itemId: "drinks-soft-drink", quantity: 1, optionIds: [largeId] }] })))).toEqual(["BAD_OPTION"]);
   });
 });

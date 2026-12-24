@@ -38,6 +38,7 @@ const CATEGORY_OFFER_FALLBACK: Record<string, string> = {
   tenders: "/menu/peri-peri-tenders.webp",
   sides: "/menu/mozzarella-sticks.webp",
   drinks: "/menu/soft-drink.webp",
+  desserts: "/menu/red-velvet-sponge-cake.webp",
 };
 
 export function resolveOfferImageUrl(

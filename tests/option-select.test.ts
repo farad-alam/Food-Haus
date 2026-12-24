@@ -61,6 +61,7 @@ describe("parity with the server's pricing engine", () => {
       const menu: Menu = {
         categories: [{ name: "Cat", slug: "cat", sortOrder: 1, items: [{ id: "cat-item", slug: "item", category: "Cat", name: "Item", description: "", price: 800, allergens: [], dietaryTags: [], soldOut: false, visible: true, photo: null }] }],
         optionGroups: { Cat: group as MenuOptionGroup },
+        itemOptionGroups: {},
         popular: [],
       };
       // include orderings and duplicates the UI could never produce, to be sure the server's view matches ours

@@ -1,4 +1,4 @@
-import type { Menu, MenuItem, MenuOption } from "./menu-model";
+import { optionGroupForItem, type Menu, type MenuItem, type MenuOption } from "./menu-model";
 
 // Server-side order pricing (requirements R6.6, R6.7, R6.10, R6.14, R13.7).
 //
@@ -148,9 +148,9 @@ export function priceOrder(input: PricingInput): PricingResult {
       continue;
     }
 
-    // Options are validated against the group the SERVER attaches to the item's category.
+    // Options are validated against the group the SERVER attaches to the item (or its category).
     const selected = raw.optionIds ?? [];
-    const group = menu.optionGroups[item.category];
+    const group = optionGroupForItem(menu, item);
     const chosen: MenuOption[] = [];
     let optionsOk = true;
 

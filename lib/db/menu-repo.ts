@@ -15,6 +15,8 @@ export async function loadMenuRows(db: Db): Promise<MenuRows> {
     db.select().from(option).orderBy(asc(option.sortOrder)),
   ]);
   const catName = new Map(cats.map((c) => [c.id, c.name]));
+  const catSlugById = new Map(cats.map((c) => [c.id, c.slug]));
+  const itemPublicIdByDbId = new Map(items.map((i) => [i.id, `${catSlugById.get(i.categoryId) ?? ""}-${i.slug}`]));
 
   return {
     categories: cats.map((c) => ({ name: c.name, slug: c.slug, sortOrder: c.sortOrder, visible: c.visible })),
@@ -33,12 +35,24 @@ export async function loadMenuRows(db: Db): Promise<MenuRows> {
       visible: i.visible,
       sortOrder: i.sortOrder,
     })),
-    // Item-level groups are not supported by the Menu shape yet; only
-    // category-level groups ("Make it a Meal") are loaded.
+    // Category-level groups ("Make it a Meal") apply to every item in the category.
     optionGroups: groups
       .filter((g) => g.itemId == null && g.categoryId != null)
       .map((g) => ({
         category: catName.get(g.categoryId!) ?? "",
+        name: g.name,
+        required: g.required,
+        minPicks: g.minPicks,
+        maxPicks: g.maxPicks,
+        options: opts
+          .filter((o) => o.groupId === g.id)
+          .map((o) => ({ name: o.name, priceChange: o.priceChange, sortOrder: o.sortOrder, allergens: o.allergens, allergensEnteredAt: o.allergensEnteredAt })),
+      })),
+    // Item-level groups (e.g. Regular / Large size on milkshakes) override category groups for that item.
+    itemOptionGroups: groups
+      .filter((g) => g.itemId != null && itemPublicIdByDbId.has(g.itemId))
+      .map((g) => ({
+        itemId: itemPublicIdByDbId.get(g.itemId!)!,
         name: g.name,
         required: g.required,
         minPicks: g.minPicks,

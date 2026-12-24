@@ -30,7 +30,12 @@ export function AddWithOptions({
   const total = unitPrice(price, group, selected);
 
   function open() {
-    setSelected([]);
+    if (single && group.required) {
+      const def = group.options.find((o) => o.priceChange === 0) ?? group.options[0];
+      setSelected(def ? [def.id] : []);
+    } else {
+      setSelected([]);
+    }
     dialog.current?.showModal();
   }
   function confirm(e: React.FormEvent) {
@@ -120,7 +125,7 @@ export function AddWithOptions({
                       />
                       <span className="grow font-bold leading-snug">{o.name}</span>
                       <span className="whitespace-nowrap rounded-full bg-surface-2 px-2.5 py-1 text-xs font-extrabold text-brand">
-                        {o.priceChange > 0 ? `+${formatPenceExact(o.priceChange)}` : "Free"}
+                        {o.priceChange > 0 ? `+${formatPenceExact(o.priceChange)}` : single && group.required ? "Included" : "Free"}
                       </span>
                     </label>
                   );

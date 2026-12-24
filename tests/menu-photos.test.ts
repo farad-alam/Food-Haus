@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildMenu } from "@/lib/menu-model";
+import { buildMenu, slugify } from "@/lib/menu-model";
 import { MENU_ITEM_PHOTO_SLUGS, resolveMenuItemImage } from "@/lib/menu-photos";
 import { isLocalPhotoId, isStoredPhotoKey, localPhotoUrl } from "@/lib/photos/keys";
+import { VELVET_CAKES, VELVET_MILKSHAKES } from "@/lib/velvet-menu";
 
 describe("menu item images and fallback resolution", () => {
   it("provides a built-in WebP file for every seeded menu item and all 6 popular items", () => {
@@ -51,5 +52,26 @@ describe("menu item images and fallback resolution", () => {
     expect(cloud?.src).toContain("res.cloudinary.com/demo-cloud/");
 
     expect(resolveMenuItemImage({ slug: "custom-new-item", name: "Custom", photo: null }, null)).toBeNull();
+  });
+
+  it("maps every Velvet Desserts cake and milkshake to an existing WebP file and checks House Special pricing", () => {
+    expect(VELVET_CAKES).toHaveLength(9);
+    expect(VELVET_MILKSHAKES).toHaveLength(42);
+
+    const houseSpecials = VELVET_MILKSHAKES.filter((s) => s.group === "house_special");
+    expect(houseSpecials).toHaveLength(9);
+    for (const s of houseSpecials) {
+      expect(s.price).toBe(699); // £6.99 Regular
+      expect(s.largeExtra).toBe(100); // £7.99 Large
+    }
+
+    for (const entry of [...VELVET_CAKES, ...VELVET_MILKSHAKES]) {
+      const slug = slugify(entry.name);
+      const resolved = resolveMenuItemImage({ slug, name: entry.name, photo: null }, null);
+      expect(resolved, `missing mapping for ${slug}`).not.toBeNull();
+      expect(resolved!.source).toBe("builtin");
+      const file = path.join(process.cwd(), "public", resolved!.src.replace(/^\//, ""));
+      expect(existsSync(file), `missing ${file}`).toBe(true);
+    }
   });
 });

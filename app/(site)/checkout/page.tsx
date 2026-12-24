@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { CheckoutForm } from "@/components/checkout-form";
 import { PageSkeleton } from "@/components/loading-ui";
 import type { UpsellCatalogItem } from "@/lib/checkout-upsell";
-import { getMenu } from "@/lib/menu";
+import { getMenu, optionGroupForItem } from "@/lib/menu";
 import { resolveMenuItemImage } from "@/lib/menu-photos";
 import { getPhotoCloudName } from "@/lib/photos";
 import { getLiveZones } from "@/lib/zones-public";
@@ -35,6 +35,7 @@ export default async function CheckoutPage() {
       if (menu.optionGroups[cat.name]?.required) continue;
       for (const item of cat.items) {
         if (item.soldOut || !item.visible) continue;
+        if (optionGroupForItem(menu, item)?.required) continue;
         const resolved = resolveMenuItemImage(item, photoCloud);
         upsellCatalog.push({
           id: item.id,

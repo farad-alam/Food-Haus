@@ -23,6 +23,8 @@ export const HOME_DEFAULTS = {
     sides: cat("sides"),
     drinks: cat("drinks"),
     drink: cat("drinks"),
+    desserts: cat("desserts"),
+    dessert: cat("desserts"),
   } as Record<string, StaticImage>,
 };
 

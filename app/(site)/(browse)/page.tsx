@@ -15,7 +15,7 @@ import { ReviewsBadge, ReviewsBlock } from "@/components/reviews";
 import { GOOGLE_MAPS_PROFILE_URL } from "@/lib/featurable-reviews";
 import { getHomeImages } from "@/lib/home-images";
 import { getFeaturableReviews } from "@/lib/featurable-reviews";
-import { getMenu } from "@/lib/menu";
+import { getMenu, optionGroupForItem } from "@/lib/menu";
 import { resolveMenuItemImage } from "@/lib/menu-photos";
 import { getSchedule } from "@/lib/schedule-public";
 import { weekTimetable } from "@/lib/shop-status";
@@ -236,7 +236,7 @@ export default async function Home() {
           <h2 id="categories-h" className={h2}>Choose your <span className="text-[#9e1b16]">favourite</span></h2>
         </div>
         <div className="border-t border-ink/10">
-          <ul className="mx-auto grid max-w-6xl grid-cols-3 gap-0 divide-x divide-ink/10 sm:divide-y-0 lg:grid-cols-7">
+          <ul className="mx-auto grid max-w-6xl grid-cols-2 gap-0 divide-x divide-ink/10 sm:grid-cols-4 sm:divide-y-0 lg:grid-cols-8">
             {menu.categories.map((cat, idx) => {
               const rawCatImg = home.categories[cat.slug];
               const catImgUrl = rawCatImg
@@ -330,7 +330,7 @@ export default async function Home() {
                           </ul>
                         )}
                         <div className="mt-auto flex justify-end pt-1">
-                          <AddToBasket id={item.id} name={item.name} price={item.price} soldOut={item.soldOut} optionGroup={menu.optionGroups[item.category] ?? null} />
+                          <AddToBasket id={item.id} name={item.name} price={item.price} soldOut={item.soldOut} optionGroup={optionGroupForItem(menu, item)} />
                         </div>
                       </div>
                     </li>
