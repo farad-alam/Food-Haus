@@ -3,6 +3,7 @@ import { guard, jsonResponse } from "@/lib/admin/guard";
 import { readJson } from "@/lib/admin/http";
 import { saveGeneral } from "@/lib/admin/settings";
 import { getDb } from "@/lib/db/client";
+import { refreshSettingsCache } from "@/lib/menu-cache";
 
 // PUT /api/admin/settings/general: default prep time and cash-order limits (R6.10, R6.15).
 const body = z.strictObject({
@@ -19,6 +20,7 @@ export async function PUT(request: Request) {
   if ("response" in b) return b.response;
   try {
     await saveGeneral(getDb(), { userId: g.user.id, now: new Date() }, b.data);
+    refreshSettingsCache();
     return jsonResponse(200, { ok: true });
   } catch (e) {
     console.error("save general failed", e instanceof Error ? e.message : e);

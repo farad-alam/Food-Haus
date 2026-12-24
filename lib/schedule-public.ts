@@ -1,4 +1,4 @@
-import { cached } from "@/lib/local-cache";
+import { cachedKv } from "@/lib/local-cache";
 import { asc } from "drizzle-orm";
 import { closure, openingHours } from "@/db/schema";
 import { getDb } from "@/lib/db/client";
@@ -27,5 +27,5 @@ export async function loadSchedule(db: Db): Promise<Schedule> {
 }
 
 export async function getSchedule(): Promise<Schedule> {
-  return cached("settings:schedule", () => loadSchedule(getDb())); // 30 s; settings saves clear it (lib/menu-cache.ts)
+  return cachedKv("settings:schedule", () => loadSchedule(getDb())); // 24 h KV; settings saves clear it (lib/menu-cache.ts)
 }

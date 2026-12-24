@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { settings } from "@/db/schema";
 import { getDb } from "./db/client";
 import type { Db } from "./db/client";
-import { cached } from "./local-cache";
+import { cachedKv } from "./local-cache";
 import { isStoredPhotoKey } from "./photos/keys";
 import { MAX_ALT_LENGTH } from "./photos/types";
 
@@ -41,10 +41,10 @@ export async function loadHomeImages(db: Db): Promise<HomeImages> {
   return parseHomeImages(row?.h);
 }
 
-/** For the public pages: cached 30 s per instance; a save in Settings clears it. Never throws: no images is the fallback. */
+/** For the public pages: cached 24 h in Cloudflare KV; a save in Settings clears it immediately. Never throws: no images is the fallback. */
 export async function getHomeImages(): Promise<HomeImages> {
   try {
-    return await cached("settings:home-images", () => loadHomeImages(getDb()));
+    return await cachedKv("settings:home-images", () => loadHomeImages(getDb()));
   } catch {
     return { hero: null, banner: null, categories: {} };
   }

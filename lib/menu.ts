@@ -1,4 +1,4 @@
-import { cached } from "./local-cache";
+import { cachedKv } from "./local-cache";
 import { getDb } from "./db/client";
 import { loadMenuRows } from "./db/menu-repo";
 import { rowsToMenu, type Menu } from "./menu-model";
@@ -10,8 +10,8 @@ export * from "./menu-model";
 // unreachable the page errors (app/error.tsx) rather than showing stale or
 // invented prices. Load the initial data with `npm run db:seed`.
 //
-// Cache: per-instance, 30 seconds (lib/local-cache.ts), cleared by refreshMenuCache()
+// Cache: 24 hours in Cloudflare KV (lib/local-cache.ts), cleared immediately by refreshMenuCache()
 // after every admin write (R6.3, R10.3). Not Next's `use cache`: see local-cache.ts.
 export async function getMenu(): Promise<Menu> {
-  return cached("menu", async () => rowsToMenu(await loadMenuRows(getDb())));
+  return cachedKv("menu", async () => rowsToMenu(await loadMenuRows(getDb())));
 }

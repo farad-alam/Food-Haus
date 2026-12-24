@@ -1,11 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cached, clearLocalCache, TTL_MS } from "@/lib/local-cache";
+import { cached, cachedKv, clearLocalCache, deleteKvCacheKeys, KV_TTL_MS, TTL_MS } from "@/lib/local-cache";
+
+const CF_CTX_SYMBOL = Symbol.for("__cloudflare-context__");
+
+function createFakeKv() {
+  const data = new Map<string, { raw: string; expirationTtl?: number }>();
+  return {
+    data,
+    get: vi.fn(async (key: string, type: "json") => {
+      const entry = data.get(key);
+      if (!entry) return null;
+      return type === "json" ? JSON.parse(entry.raw) : entry.raw;
+    }),
+    put: vi.fn(async (key: string, value: string, options?: { expirationTtl?: number }) => {
+      data.set(key, { raw: value, expirationTtl: options?.expirationTtl });
+    }),
+    delete: vi.fn(async (key: string) => {
+      data.delete(key);
+    }),
+  };
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
   clearLocalCache();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  delete (globalThis as Record<symbol, unknown>)[CF_CTX_SYMBOL];
+});
 
 describe("per-instance cache for the public data", () => {
   it("serves a loaded value until it is 30 seconds old, then loads again", async () => {
@@ -56,5 +79,71 @@ describe("per-instance cache for the public data", () => {
     expect(await cached("settings:notice", async () => 30)).toBe(3);
     clearLocalCache();
     expect(await cached("menu", async () => 11)).toBe(11);
+  });
+});
+
+describe("Cloudflare KV 24-hour cache (cachedKv & deleteKvCacheKeys)", () => {
+  it("stores { v } with 86400s TTL on miss and serves subsequent reads from KV without calling load again", async () => {
+    const kv = createFakeKv();
+    (globalThis as Record<symbol, unknown>)[CF_CTX_SYMBOL] = { env: { NEXT_INC_CACHE_KV: kv } };
+
+    const load = vi.fn(async () => ({ items: ["Classic Burger"] }));
+    expect(await cachedKv("menu", load)).toEqual({ items: ["Classic Burger"] });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    expect(kv.put.mock.calls[0][2]).toEqual({ expirationTtl: KV_TTL_MS / 1000 });
+    expect(kv.put.mock.calls[0][2]?.expirationTtl).toBe(86_400);
+    expect(JSON.parse(kv.put.mock.calls[0][1])).toEqual({ v: { items: ["Classic Burger"] } });
+
+    expect(await cachedKv("menu", load)).toEqual({ items: ["Classic Burger"] });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(kv.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("caches null values as hits instead of treating them as misses", async () => {
+    const kv = createFakeKv();
+    (globalThis as Record<symbol, unknown>)[CF_CTX_SYMBOL] = { env: { NEXT_INC_CACHE_KV: kv } };
+
+    const load = vi.fn(async () => null as string | null);
+    expect(await cachedKv("settings:notice", load)).toBeNull();
+    expect(await cachedKv("settings:notice", load)).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("never caches a rejected load call", async () => {
+    const kv = createFakeKv();
+    (globalThis as Record<symbol, unknown>)[CF_CTX_SYMBOL] = { env: { NEXT_INC_CACHE_KV: kv } };
+
+    const load = vi.fn().mockRejectedValueOnce(new Error("neon down")).mockResolvedValueOnce("recovered");
+    await expect(cachedKv("menu", load)).rejects.toThrow("neon down");
+    expect(kv.put).not.toHaveBeenCalled();
+
+    expect(await cachedKv("menu", load)).toBe("recovered");
+    expect(kv.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("deleteKvCacheKeys purges the targeted key so the next read reloads fresh data", async () => {
+    const kv = createFakeKv();
+    (globalThis as Record<symbol, unknown>)[CF_CTX_SYMBOL] = { env: { NEXT_INC_CACHE_KV: kv } };
+
+    const load = vi.fn().mockResolvedValueOnce("old").mockResolvedValueOnce("new");
+    expect(await cachedKv("menu", load)).toBe("old");
+    expect(await cachedKv("menu", load)).toBe("old");
+
+    await deleteKvCacheKeys(["menu"]);
+    expect(kv.delete).toHaveBeenCalledTimes(1);
+    expect(await cachedKv("menu", load)).toBe("new");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to in-memory cache when NEXT_INC_CACHE_KV is not bound", async () => {
+    const load = vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+    expect(await cachedKv("menu", load)).toBe(1);
+    expect(await cachedKv("menu", load)).toBe(1);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    clearLocalCache("menu");
+    expect(await cachedKv("menu", load)).toBe(2);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

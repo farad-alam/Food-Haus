@@ -1,16 +1,22 @@
 import { revalidatePath, revalidateTag } from "next/cache";
-import { clearLocalCache } from "./local-cache";
+import { clearLocalCache, deleteKvCacheKeys } from "./local-cache";
+import { runAfter } from "./run-after";
+
+function purgeKv(keys: readonly string[]): void {
+  const pending = deleteKvCacheKeys(keys);
+  runAfter(() => pending);
+}
 
 /**
  * Called after every admin write to categories, items, prices, sold-out flags
- * or options (R6.3, R10.3). `{ expire: 0 }` means no stale copy is ever served:
- * the next page view rebuilds from the database, so a price or sold-out change
- * is live on the next visit. Ordering itself never uses this cache; checkout
- * reads the database directly.
+ * or options (R6.3, R10.3). Clears local memory and Cloudflare KV immediately
+ * so the next page view rebuilds from the database and refreshes KV for 24 h.
+ * Ordering itself never uses this cache; checkout reads the database directly.
  */
 export function refreshMenuCache(): void {
   clearLocalCache("menu");
   clearLocalCache("offers"); // offers show category names
+  purgeKv(["menu", "offers:public"]);
   try {
     revalidateTag("menu", { expire: 0 });
     revalidateTag("offers", { expire: 0 }); // offers show category names, so a category change must refresh them too
@@ -23,7 +29,7 @@ export function refreshMenuCache(): void {
   } catch (e) {
     // Outside a Next request (unit tests) there is nothing to refresh. In
     // production a failure is loud, but must not fail the admin's save: the
-    // cache also expires by itself within the hour.
+    // cache also expires by itself within 24 hours.
     if (!process.env.VITEST) console.error("menu cache refresh failed", e instanceof Error ? e.message : e);
   }
 }
@@ -31,6 +37,7 @@ export function refreshMenuCache(): void {
 /** After an offer is created, edited or deleted: the public offers pages rebuild on their next view. */
 export function refreshOffersCache(): void {
   clearLocalCache("offers");
+  purgeKv(["offers:public"]);
   try {
     revalidateTag("offers", { expire: 0 });
     revalidatePath("/");
@@ -41,9 +48,10 @@ export function refreshOffersCache(): void {
   }
 }
 
-/** After opening hours, closed days or the pause switch change: public pages show the new state on their next view. */
+/** After opening hours, closed days, zones, contact, images, notice or the pause switch change: public pages show the new state on their next view. */
 export function refreshSettingsCache(): void {
   clearLocalCache("settings");
+  purgeKv(["settings:schedule", "settings:notice", "settings:contact", "settings:home-images", "settings:zones"]);
   try {
     revalidateTag("settings", { expire: 0 });
     revalidatePath("/", "layout");

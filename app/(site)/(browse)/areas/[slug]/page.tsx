@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BreadcrumbJsonLd } from "@/components/json-ld";
-import { AREA_COPY, areaIsIndexable, areaSlug, isAreaSlug } from "@/lib/areas";
+import { AREA_COPY, areaIsIndexable, isAreaSlug } from "@/lib/areas";
 import { fullAddress, mapsLinkFor } from "@/lib/contact-format";
 import { getContact } from "@/lib/contact-public";
 import { getMenu } from "@/lib/menu";
@@ -12,18 +12,9 @@ import { getPhotoCloudName } from "@/lib/photos";
 import { getSchedule } from "@/lib/schedule-public";
 import { pageMetadata } from "@/lib/seo";
 import { weekTimetable } from "@/lib/shop-status";
-import { getLiveZones, getZoneBySlug } from "@/lib/zones-public";
+import { getZoneBySlug } from "@/lib/zones-public";
 
-export const revalidate = 86400;
-
-export async function generateStaticParams() {
-  try {
-    const zones = await getLiveZones();
-    return zones.map((z) => ({ slug: areaSlug(z.district) }));
-  } catch {
-    return [];
-  }
-}
+export const dynamic = "force-dynamic";
 
 // A page exists only for a district that is an active delivery zone (R5.8, R11.6). Until the SEO lead adds real
 // local copy for it (lib/areas.ts) the page is noindex and not in the sitemap.

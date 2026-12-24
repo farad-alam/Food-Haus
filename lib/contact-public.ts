@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { settings } from "@/db/schema";
 import type { Db } from "./db/client";
 import { getDb } from "./db/client";
-import { cached } from "./local-cache";
+import { cachedKv } from "./local-cache";
 import { contactFromStored, DEFAULT_CONTACT, isConfirmed, type Contact } from "./contact";
 
 /** Reads the contact details from the database (not cached). Used by emails, receipts and the admin. */
@@ -11,10 +11,10 @@ export async function loadContact(db: Db): Promise<{ contact: Contact; confirmed
   return { contact: contactFromStored(s?.c), confirmed: isConfirmed(s?.c) };
 }
 
-/** For public pages: cached 30 s per instance (lib/local-cache.ts); a settings save clears it. Never throws: the starting values are the fallback (and a failure is not cached). */
+/** For public pages: cached 24 h in Cloudflare KV (lib/local-cache.ts); a settings save clears it immediately. Never throws: the starting values are the fallback (and a failure is not cached). */
 export async function getContact(): Promise<Contact> {
   try {
-    return await cached("settings:contact", async () => (await loadContact(getDb())).contact);
+    return await cachedKv("settings:contact", async () => (await loadContact(getDb())).contact);
   } catch {
     return DEFAULT_CONTACT;
   }
