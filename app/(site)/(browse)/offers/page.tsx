@@ -5,7 +5,7 @@ import { BreadcrumbJsonLd } from "@/components/json-ld";
 import { LoadingSpinner } from "@/components/loading-ui";
 import { OfferCards } from "@/components/live-offers";
 
-export const revalidate = 86400;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = pageMetadata({
   title: "Burger Deals & Offers in Luton",
