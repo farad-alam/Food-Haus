@@ -70,7 +70,7 @@ export default async function ContactPage() {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-sm text-muted">Collection is always available. Times are estimates.</p>
+          <p className="mt-2 text-sm text-muted">Delivery estimates include about 20 minutes to freshly prepare and cook your order. Collection is always available.</p>
         </section>
       )}
     </main>

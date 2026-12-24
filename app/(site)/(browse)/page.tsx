@@ -90,7 +90,7 @@ export default async function Home() {
     ["Do you deliver to my area?", zoneFacts.length > 0 ? `We deliver to ${zoneFacts.map((z) => z.district).join(", ")}. Use the postcode checker above, or enter your postcode at checkout and it tells you straight away.` : "Enter your postcode at checkout and it tells you straight away whether we deliver to you."],
     ["Is your food halal?", "Yes, our food is 100% halal."],
     ["How do I order?", `Tap View menu, add your food to the basket and check out. No account needed. You can also call us on ${phoneDisplay(contact.phone)}.`],
-    ["How long does delivery take?", deliveryTime ? `Usually ${deliveryTime}, depending on your area. Busy evenings can take a little longer.` : "Your estimated time is shown at checkout. Busy evenings can take a little longer."],
+    ["How long does delivery take?", deliveryTime ? `Usually ${deliveryTime}, including about 20 minutes to freshly prepare and cook your order. Busy evenings can take a little longer.` : "Your estimated time is shown at checkout (including about 20 minutes of fresh prep). Busy evenings can take a little longer."],
     ["How can I pay?", "Card, bank or cash on delivery. You choose when you check out."],
     ["I have an allergy. What should I do?", `Please tell us about any allergy or intolerance before you order. Call ${phoneDisplay(contact.phone)} and we will talk you through the menu, and see our allergen information page.`],
   ];
@@ -408,7 +408,11 @@ export default async function Home() {
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink/10 bg-white text-[#9e1b16] shadow-xs sm:h-11 sm:w-11 sm:rounded-xl">
                 <MiniIcon kind="scooter" className="h-4 w-4 sm:h-5 sm:w-5" />
               </span>
-              <div><small className={tileLabel}>Delivery time</small><b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{deliveryTime}</b></div>
+              <div>
+                <small className={tileLabel}>Delivery time</small>
+                <b className="mt-0.5 block text-sm font-bold leading-tight text-ink">{deliveryTime}</b>
+                <span className="mt-0.5 block text-[11px] font-medium leading-tight text-neutral-600">Incl. ~20 min fresh prep</span>
+              </div>
             </li>
           )}
           <li className="col-span-2 md:col-span-1">

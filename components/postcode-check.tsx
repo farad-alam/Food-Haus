@@ -20,7 +20,10 @@ export function PostcodeCheck({ zones }: { zones: ZoneFact[] }) {
     const zone = zones.find((z) => z.district.toUpperCase() === m[1]);
     setResult(
       zone
-        ? { ok: true, text: `We deliver to ${m[1]}: delivery ${zone.fee}, minimum order ${zone.minOrder}, about ${zone.minutes} minutes.` }
+        ? {
+            ok: true,
+            text: `We deliver to ${m[1]}: delivery ${zone.fee}, minimum order ${zone.minOrder}, about ${zone.minutes} minutes${zone.minutes > 20 ? " (includes ~20 min fresh prep)" : ""}.`,
+          }
         : { ok: false, text: `Sorry, we do not deliver to ${m[1]} yet. Collection is available.` },
     );
   }

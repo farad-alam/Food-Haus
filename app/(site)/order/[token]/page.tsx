@@ -111,6 +111,11 @@ async function OrderBody({ params }: { params: Promise<{ token: string }> }) {
             )}
           </p>
         )}
+        {o.type === "delivery" && (o.status === "received" || o.status === "preparing") && (
+          <p className="mt-1.5 text-sm text-text/80">
+            Every order is freshly cooked to order — please allow about 20 minutes for preparation before your rider heads out.
+          </p>
+        )}
         {isRejected &&
           (isCardPaid ? (
             <div className="mt-4 rounded-2xl border border-amber/40 bg-ink/80 p-4 text-sm leading-relaxed text-text">

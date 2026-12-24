@@ -390,7 +390,7 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
                       <span>✓ We deliver to {zone.district}</span>
                       <span>· {formatPenceExact(zone.fee)} fee</span>
                       <span>· Min {formatPenceExact(zone.minOrder)}</span>
-                      <span>· ~{zone.estimatedMinutes} min</span>
+                      <span>· ~{zone.estimatedMinutes} min{zone.estimatedMinutes > 20 ? " (incl. ~20 min fresh prep)" : ""}</span>
                     </p>
                   )}
                   {postcode.trim() !== "" && !pc && (
@@ -618,7 +618,10 @@ export function CheckoutForm({ zones = [], upsellCatalog = [] }: { zones?: Zone[
                 </div>
               </dl>
               {ok?.estimatedMinutes && (
-                <p className="mt-1.5 text-xs text-muted">Estimated {orderType === "delivery" ? "delivery" : "ready"} in ~{ok.estimatedMinutes} minutes</p>
+                <p className="mt-1.5 text-xs text-muted">
+                  Estimated {orderType === "delivery" ? "delivery" : "ready"} in ~{ok.estimatedMinutes} minutes
+                  {orderType === "delivery" && ok.estimatedMinutes > 20 && " (includes ~20 min to freshly prepare your order)"}
+                </p>
               )}
             </section>
 

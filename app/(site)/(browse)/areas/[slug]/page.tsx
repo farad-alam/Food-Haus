@@ -67,7 +67,7 @@ export default async function AreaPage({ params }: Props) {
           <div><dt className="text-sm text-muted">Minimum order</dt><dd className="text-xl font-bold" data-testid="area-min">{formatPenceExact(zone.minOrder)}</dd></div>
           <div><dt className="text-sm text-muted">Usual time</dt><dd className="text-xl font-bold" data-testid="area-eta">about {zone.estimatedMinutes} minutes</dd></div>
         </dl>
-        <p className="mt-2 text-sm text-muted">Times are estimates and can change when the kitchen is busy. You can also collect from the shop.</p>
+        <p className="mt-2 text-sm text-muted">Includes about 20 minutes to freshly prepare and cook your order before delivery. Times are estimates and can change when the kitchen is busy. You can also collect from the shop.</p>
       </section>
       {copy?.places && copy.places.length > 0 && (
         <section aria-labelledby="places-h">
